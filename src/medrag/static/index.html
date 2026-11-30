@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medical RAG Assistant</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --ink: #17202a; --muted: #5d6b7a; --line: #dfe4ea;
+    --accent: #0b5cad; --high: #1a7f4b; --moderate: #9a6700; --low: #b3440f; --none: #6b7280;
+    --warn-bg: #fff8e5; --warn-line: #f0d48a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161b; --surface: #1b2129; --ink: #e6ebf1; --muted: #9aa7b5; --line: #2c3540;
+      --accent: #6cb0f5; --high: #4cc38a; --moderate: #e3b341; --low: #f0883e; --none: #9aa7b5;
+      --warn-bg: #2b2412; --warn-line: #6b5518;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  a { color: var(--accent); }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    padding: 18px 20px; margin-top: 16px;
+  }
+  textarea, input[type=text], input[type=password] {
+    width: 100%; padding: 12px; font: inherit; color: inherit; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  textarea { min-height: 84px; resize: vertical; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 12px; }
+  .controls label { font-size: .9rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .controls input[type=number] {
+    width: 88px; padding: 6px 8px; font: inherit; color: inherit;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  }
+  button {
+    padding: 9px 20px; font: inherit; font-weight: 600; color: #fff;
+    background: var(--accent); border: 0; border-radius: 8px; cursor: pointer;
+  }
+  #submit { margin-left: auto; }
+  button.quiet {
+    background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500;
+    padding: 6px 14px;
+  }
+  button.quiet[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  @media (prefers-color-scheme: dark) { button:not(.quiet) { color: #0b1520; } }
+  button:disabled { opacity: .6; cursor: progress; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .answer { white-space: pre-wrap; }
+  .answer.draft { color: var(--muted); }
+  .phase { color: var(--muted); font-size: .9rem; margin: 0 0 8px; }
+  .cite {
+    font-size: .75em; font-weight: 600; vertical-align: super; color: var(--accent);
+    text-decoration: none; margin-left: 1px;
+  }
+  .badge {
+    display: inline-block; padding: 3px 12px; border-radius: 999px; font-weight: 700;
+    font-size: .85rem; color: #fff; text-transform: uppercase; letter-spacing: .03em;
+  }
+  .badge.high { background: var(--high); } .badge.moderate { background: var(--moderate); }
+  .badge.low, .badge.very_low { background: var(--low); }
+  .badge.insufficient_evidence { background: var(--none); }
+  @media (prefers-color-scheme: dark) { .badge { color: #0b1520; } }
+  .score { color: var(--muted); margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 6px 12px;
+          align-items: center; margin: 14px 0 6px; font-size: .9rem; }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--accent); }
+  .bars .num { color: var(--muted); font-variant-numeric: tabular-nums; }
+  ul.plain { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: .92rem; }
+  ol.sources { margin: 0; padding-left: 0; list-style: none; }
+  ol.sources li { padding: 12px 0; border-top: 1px solid var(--line); }
+  ol.sources li:first-child { border-top: 0; padding-top: 0; }
+  .src-title { font-weight: 600; }
+  .meta { color: var(--muted); font-size: .88rem; }
+  .tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 7px;
+         border: 1px solid var(--warn-line); background: var(--warn-bg); border-radius: 4px;
+         margin-left: 6px; text-transform: uppercase; }
+  blockquote { margin: 8px 0 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--line);
+               color: var(--muted); font-size: .92rem; }
+  .warning { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px;
+             padding: 10px 14px; margin-top: 12px; font-size: .92rem; }
+  .served { color: var(--muted); font-size: .85rem; margin: 14px 0 0; padding-top: 12px;
+            border-top: 1px solid var(--line); }
+  .feedback { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  .feedback .ask { color: var(--muted); font-size: .9rem; }
+  .feedback form { display: flex; gap: 8px; flex: 1 1 280px; }
+  .feedback input { padding: 6px 10px; }
+  .disclaimer { color: var(--muted); font-size: .85rem; margin-top: 24px; }
+  .error { color: var(--low); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Medical RAG Assistant</h1>
+  <p class="sub"><span id="status">Evidence from your indexed guidelines, research papers and protocols.</span>
+    <a href="/dashboard">Operations dashboard</a></p>
+
+  <form class="card" id="form">
+    <label for="question"><h2>Clinical question</h2></label>
+    <textarea id="question" required minlength="3" maxlength="2000"
+      placeholder="e.g. What is the first-line drug treatment for hypertension in adults?"></textarea>
+    <div class="controls">
+      <label><input type="checkbox" name="doc_type" value="guideline"> Guidelines</label>
+      <label><input type="checkbox" name="doc_type" value="research_paper"> Research papers</label>
+      <label><input type="checkbox" name="doc_type" value="protocol"> Protocols</label>
+      <label>From year <input type="number" id="min_year" min="1900" max="2100" placeholder="any"></label>
+      <button type="submit" id="submit">Ask</button>
+    </div>
+    <div id="key-row" hidden style="margin-top:12px">
+      <label for="api-key" class="meta">This server requires an API key</label>
+      <input type="password" id="api-key" autocomplete="off" placeholder="API key">
+    </div>
+    <p class="meta" style="margin:10px 0 0">Do not enter patient-identifiable information.</p>
+  </form>
+
+  <p class="error" id="error" role="alert" hidden></p>
+
+  <section id="result" hidden>
+    <div class="card">
+      <h2>Answer</h2>
+      <p class="phase" id="phase" role="status"></p>
+      <div class="answer" id="answer" aria-live="polite"></div>
+      <div id="warnings"></div>
+      <div id="after" hidden>
+        <p class="served" id="served"></p>
+        <div class="feedback" id="feedback">
+          <span class="ask">Was this answer helpful?</span>
+          <button type="button" class="quiet" id="up" aria-pressed="false">Helpful</button>
+          <button type="button" class="quiet" id="down" aria-pressed="false">Not helpful</button>
+          <form id="comment-form" hidden>
+            <input type="text" id="comment" maxlength="1000" placeholder="What was wrong? (optional)"
+                   aria-label="What was wrong with the answer?">
+            <button type="submit" class="quiet">Send</button>
+          </form>
+          <span class="meta" id="feedback-status" role="status"></span>
+        </div>
+      </div>
+    </div>
+    <div class="card" id="confidence-card" hidden>
+      <h2>Confidence</h2>
+      <span class="badge" id="badge"></span><span class="score" id="score"></span>
+      <div class="bars" id="bars"></div>
+      <ul class="plain" id="rationale"></ul>
+    </div>
+    <div class="card" id="sources-card">
+      <h2 id="sources-title">Sources</h2>
+      <ol class="sources" id="sources"></ol>
+    </div>
+    <p class="disclaimer" id="disclaimer"></p>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const pretty = (s) => String(s).replace(/_/g, " ");
+let traceId = null;
+
+fetch("/health").then((r) => r.json()).then((h) => {
+  if (h.status === "ok") {
+    const by = h.model ? `${h.generator} (${h.model})` : h.generator;
+    $("status").textContent = `${h.documents} documents, ${h.chunks} passages indexed. Answers by: ${by}.`;
+  } else if (h.detail) {
+    $("status").textContent = h.detail;
+  }
+}).catch(() => {});
+
+function headers() {
+  const key = $("api-key").value || sessionStorage.getItem("medrag_key") || "";
+  if (key) sessionStorage.setItem("medrag_key", key);
+  return { "Content-Type": "application/json", ...(key ? { "X-API-Key": key } : {}) };
+}
+
+function sourceMeta(c) {
+  const parts = [pretty(c.doc_type)];
+  if (c.organization) parts.push(c.organization);
+  if (c.year) parts.push(c.year);
+  if (c.evidence_level) parts.push(pretty(c.evidence_level));
+  if (c.section) parts.push(`section: ${c.section}`);
+  if (c.page) parts.push(`p. ${c.page}`);
+  return parts.join(" · ");
+}
+
+// While the answer is being written: show what was found, then the draft text.
+function showPassages(passages) {
+  const sources = $("sources");
+  sources.replaceChildren();
+  $("sources-title").textContent = "Passages found";
+  for (const p of passages) {
+    const li = el("li");
+    li.append(el("div", "src-title", p.title),
+      el("div", "meta", [pretty(p.doc_type), p.year, p.section && `section: ${p.section}`,
+        `question coverage ${Math.round(p.query_coverage * 100)}%`].filter(Boolean).join(" · ")));
+    sources.append(li);
+  }
+  $("sources-card").hidden = !passages.length;
+}
+
+function servedLine(meta) {
+  const seconds = meta.latency_ms >= 1000 ? `${(meta.latency_ms / 1000).toFixed(1)} s`
+    : meta.latency_ms < 1 ? "under 1 ms" : `${Math.round(meta.latency_ms)} ms`;
+  const parts = [`Answered in ${seconds}`];
+  if (meta.cached) parts.push("served from cache");
+  if (meta.model) parts.push(meta.model);
+  const tokens = meta.usage.input_tokens + meta.usage.output_tokens;
+  if (tokens) parts.push(`${tokens.toLocaleString("en-US")} tokens`);
+  if (meta.cost_usd) parts.push(`$${meta.cost_usd.toFixed(4)}`);
+  parts.push(`trace ${meta.trace_id.slice(0, 12)}`);
+  return parts.join(" · ");
+}
+
+function render(data) {
+  const answer = $("answer");
+  answer.className = "answer";
+  answer.replaceChildren();
+  for (const s of data.statements) {
+    const body = s.text.replace(/\s+$/, "");
+    answer.append(body);
+    for (const n of s.citations) {
+      const a = el("a", "cite", `[${n}]`);
+      a.href = `#source-${n}`;
+      answer.append(a);
+    }
+    answer.append(s.text.slice(body.length));
+  }
+  $("phase").textContent = "";
+
+  const warnings = $("warnings");
+  warnings.replaceChildren(...data.warnings.map((w) => el("div", "warning", w)));
+
+  const c = data.confidence;
+  $("badge").className = `badge ${c.label}`;
+  $("badge").textContent = pretty(c.label);
+  $("score").textContent = c.score.toFixed(2);
+  const bars = $("bars");
+  bars.replaceChildren();
+  for (const [name, value] of Object.entries(c.components)) {
+    const bar = el("div", "bar");
+    const fill = el("span");
+    fill.style.width = `${Math.round(value * 100)}%`;
+    bar.append(fill);
+    bars.append(el("span", "", pretty(name)), bar, el("span", "num", value.toFixed(2)));
+  }
+  $("rationale").replaceChildren(...c.rationale.map((r) => el("li", "", r)));
+  $("confidence-card").hidden = false;
+
+  const sources = $("sources");
+  sources.replaceChildren();
+  if (data.citations.length) {
+    $("sources-title").textContent = "Sources";
+    for (const cit of data.citations) {
+      const li = el("li");
+      li.id = `source-${cit.number}`;
+      const title = el("div", "src-title", `[${cit.number}] ${cit.title}`);
+      if (cit.synthetic) title.append(el("span", "tag", "synthetic demo"));
+      li.append(title, el("div", "meta", sourceMeta(cit)));
+      if (cit.url && /^https?:\/\//i.test(cit.url)) {
+        const link = el("a", "meta", cit.url);
+        link.href = cit.url; link.rel = "noopener noreferrer"; link.target = "_blank";
+        li.append(link);
+      }
+      for (const q of cit.quotes) li.append(el("blockquote", "", q));
+      sources.append(li);
+    }
+  } else {
+    $("sources-title").textContent = "Closest passages (not used as evidence)";
+    for (const r of data.retrieved.slice(0, 3)) {
+      const li = el("li");
+      li.append(
+        el("div", "src-title", r.document.title),
+        el("div", "meta", `question coverage ${Math.round(r.query_coverage * 100)}%`),
+      );
+      sources.append(li);
+    }
+  }
+  $("sources-card").hidden = !sources.children.length;
+  $("disclaimer").textContent = data.disclaimer;
+
+  traceId = data.meta.trace_id;
+  $("served").textContent = servedLine(data.meta);
+  $("up").setAttribute("aria-pressed", "false");
+  $("down").setAttribute("aria-pressed", "false");
+  $("comment-form").hidden = true;
+  $("comment").value = "";
+  $("feedback-status").textContent = "";
+  $("after").hidden = false;
+}
+
+function handle(event, data) {
+  if (event === "sources") {
+    showPassages(data.passages);
+    $("phase").textContent = `Found ${data.passages.length} passage(s). Writing the answer…`;
+  } else if (event === "delta") {
+    $("answer").className = "answer draft";
+    $("answer").append(data.text);
+    $("phase").textContent = "Draft: citations are checked when the answer is complete.";
+  } else if (event === "reset") {
+    $("answer").replaceChildren();
+    $("phase").textContent = "The model failed part-way. Trying another way…";
+  } else if (event === "answer") {
+    render(data);
+  } else if (event === "error") {
+    throw new Error(data.detail || "The request failed.");
+  }
+}
+
+// Read the server-sent events of POST /query/stream.
+async function readStream(response) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    let end;
+    while ((end = buffer.indexOf("\n\n")) !== -1) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      let event = "message", payload = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7);
+        else if (line.startsWith("data: ")) payload += line.slice(6);
+      }
+      if (payload) handle(event, JSON.parse(payload));
+    }
+    if (done) return;
+  }
+}
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("submit");
+  const error = $("error");
+  error.hidden = true;
+  button.disabled = true;
+  button.textContent = "Searching…";
+  $("answer").replaceChildren();
+  $("warnings").replaceChildren();
+  $("after").hidden = true;
+  $("confidence-card").hidden = true;
+  $("sources-card").hidden = true;
+  $("phase").textContent = "Searching the library…";
+  $("result").hidden = false;
+  const types = [...document.querySelectorAll("input[name=doc_type]:checked")].map((i) => i.value);
+  const minYear = $("min_year").value;
+  try {
+    const response = await fetch("/query/stream", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        question: $("question").value,
+        doc_types: types.length ? types : null,
+        min_year: minYear ? Number(minYear) : null,
+      }),
+    });
+    if (!response.ok) {
+      if (response.status === 401) $("key-row").hidden = false;
+      const data = await response.json().catch(() => ({}));
+      const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join("; ") : data.detail;
+      throw new Error(detail || `Request failed (${response.status})`);
+    }
+    await readStream(response);
+  } catch (err) {
+    $("result").hidden = true;
+    error.textContent = err.message;
+    error.hidden = false;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Ask";
+  }
+});
+
+async function sendFeedback(rating, comment) {
+  if (!traceId) return;
+  const status = $("feedback-status");
+  try {
+    const response = await fetch("/feedback", {
+      method: "POST", headers: headers(),
+      body: JSON.stringify({ trace_id: traceId, rating, comment: comment || null }),
+    });
+    if (!response.ok) throw new Error(`Could not save (${response.status})`);
+    $("up").setAttribute("aria-pressed", String(rating === "up"));
+    $("down").setAttribute("aria-pressed", String(rating === "down"));
+    status.textContent = "Thanks, recorded.";
+  } catch (err) {
+    status.textContent = err.message;
+  }
+}
+$("up").addEventListener("click", () => { $("comment-form").hidden = true; sendFeedback("up"); });
+$("down").addEventListener("click", () => { $("comment-form").hidden = false; sendFeedback("down"); });
+$("comment-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  sendFeedback("down", $("comment").value.trim());
+});
+</script>
+</body>
+</html>

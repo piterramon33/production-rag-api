@@ -1,0 +1,80 @@
+# Cloud Run service definition. Applied by .github/workflows/deploy.yml with
+#   gcloud run services replace service.yaml --region <region>
+# after IMAGE_PLACEHOLDER is replaced by the built image.
+#
+# Secrets are read from Secret Manager at start-up; nothing sensitive lives in this file.
+# Create them once (names must match the secretKeyRef entries below):
+#   anthropic-api-key, medrag-admin-token, medrag-api-keys, medrag-redis-url
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: medrag
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "4"
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      # Each request can hold a model call open for a minute, so keep concurrency modest.
+      containerConcurrency: 20
+      # Longer than MEDRAG_REQUEST_TIMEOUT so the app, not the platform, ends slow requests.
+      timeoutSeconds: 180
+      containers:
+        - image: IMAGE_PLACEHOLDER
+          ports:
+            - containerPort: 8080
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          env:
+            - name: MEDRAG_ENV
+              value: production
+            - name: MEDRAG_REQUEST_TIMEOUT
+              value: "120"
+            - name: MEDRAG_RATE_LIMIT
+              value: "30"
+            # Cloud Run's front end appends the caller's address to X-Forwarded-For.
+            # Use 2 if you also put an external Application Load Balancer in front.
+            - name: MEDRAG_PROXY_HOPS
+              value: "1"
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: anthropic-api-key
+                  key: latest
+            - name: MEDRAG_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: medrag-admin-token
+                  key: latest
+            - name: MEDRAG_API_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: medrag-api-keys
+                  key: latest
+            # Any Redis the service can reach: Memorystore over Direct VPC egress, or a
+            # hosted Redis with TLS (rediss://). Without it each instance caches alone.
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: medrag-redis-url
+                  key: latest
+          # Readiness at start-up: the index must load before traffic arrives.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          # Liveness afterwards: process only, so a Redis outage never restarts the container.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 30
+            timeoutSeconds: 3
+            failureThreshold: 3

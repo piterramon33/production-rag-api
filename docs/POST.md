@@ -1,0 +1,146 @@
+# From a RAG demo to a RAG service: what changed, and what it bought
+
+The Medical RAG Assistant answered clinical questions from a library of guidelines with
+citations and a confidence score. It worked on a laptop. This is what it took to make it
+something you could put in front of users, and the numbers that came out of it.
+
+## The starting point
+
+One FastAPI endpoint that waited for the whole answer, no cache, no record of what was
+retrieved or what the model was sent, no limits, and a test suite that never asked whether
+the *answers* were still good. If the model API slowed down, so did every request; if it
+failed, the request failed.
+
+## What I changed
+
+**Streaming.** `POST /query/stream` sends server-sent events: the passages found as soon as
+retrieval finishes, then the draft text as it is written, then the final answer. The draft
+is marked provisional because citations can only be validated once the answer is complete.
+The final event replaces it. If a model dies half-way through, a `reset` event withdraws
+the half answer before the fallback starts writing.
+
+**Caching, keyed on everything that changes the answer.** The key covers the normalized
+question, the filters, and a fingerprint of the index plus the model and its settings.
+Re-ingesting a document or switching model invalidates the cache without anyone having
+to remember to flush it. Degraded answers are never cached, so a five-minute model outage
+does not become an hour of excerpt-only answers.
+
+**Tracing.** Every answer has a trace id. The trace holds the retrieved passages with their
+scores, the exact prompt, token counts, cost, and per-stage timings. The dashboard opens
+any recent answer to that level; Langfuse gets a copy when configured.
+
+**Evaluation on every change.** 25 questions with known expectations: cite this source,
+contain this dose, or abstain because the library does not cover it. A case passes only if
+its citations point at retrieved passages and every quote appears there verbatim. CI fails
+the build when the pass rate drops below 85% or below the committed baseline, and the
+Docker build runs the same gate.
+
+**Failure handling.** Each model attempt has a hard deadline. A failed or slow primary
+model hands over to a fallback model, then to verbatim excerpts. A circuit breaker stops
+paying the timeout on every request once a model has failed three times in a row. Bad
+credentials skip the fallback, since every model would fail the same way. Per-client rate
+limits and a whole-request deadline sit in front of all of it.
+
+**A dashboard and alerts.** p95 latency, cost per query, cache hit rate, eval pass rate and
+error rate, each against the previous window, plus alerts when latency, errors, degraded
+answers, user feedback, eval results or cost cross a threshold.
+
+**Feedback buttons.** Helpful / not helpful on every answer, with an optional comment,
+stored against the trace so a bad rating leads straight to what was retrieved and sent.
+
+## The numbers
+
+All measurements were taken on one Windows laptop, single process per instance, with the
+bundled 5-document synthetic corpus, using `scripts/loadtest.py` at concurrency 8 with
+questions drawn from a pool of 20 distinct ones.
+
+### Quality (CI gate)
+
+| Metric | Value |
+|---|---|
+| Eval pass rate | **88%** (22 of 25) |
+| Groundedness (quotes verbatim in the cited passage) | 100% |
+| Expected source retrieved | 100% |
+| Abstained when it should | 75% (3 of 4) |
+
+The three failures are kept in the set on purpose. One is a paraphrase ("pressor" for
+"vasopressor") that lexical retrieval cannot match; one is a question about children that
+the sepsis protocol explicitly excludes but otherwise matches word for word; one is an
+answerable question where the extractive selector is too strict. They are the next things
+to fix, and the gate keeps them from getting worse in the meantime.
+
+### Offline mode (no model), 400 requests
+
+| | Cache off | Cache on |
+|---|---|---|
+| Server-side p95 | 1.6 ms | 0.8 ms |
+| Client p95 | 130 ms | 90 ms |
+| Cache hit rate | 0% | 95% |
+| Error rate | 0% | 0% |
+| Cost per query | $0 | $0 |
+
+In offline mode an answer takes about a millisecond to compute, so these latencies are
+almost entirely HTTP and thread scheduling on a busy machine. The cache cannot show its
+value here; that needs a model.
+
+### With a model: simulated
+
+This machine has no Claude API key, so the second run replaces only the network client
+with a stand-in. Everything else is the production path: the streaming generator, the
+fallback chain, token accounting and pricing. The stand-in streams each answer for 1.5 to
+4 seconds and reports about 3,000 input and 180 to 420 output tokens, priced at Claude
+Opus 5.5 rates ($4 / $20 per million). **These are simulated latencies and token counts,
+not measurements of Claude.** 160 requests each:
+
+| | Cache off | Cache on | Cache on + coalescing |
+|---|---|---|---|
+| p50 latency | 2,817 ms | 15 ms | 41 ms |
+| p95 latency | 3,949 ms | 3,350 ms | 3,201 ms |
+| Cache hit rate | 0% | 76.9% | **87.5%** |
+| Cost per query | $0.0181 | $0.0041 | **$0.0023** |
+| Throughput | 2.7 req/s | 10.7 req/s | 12.7 req/s |
+| Error rate | 0% | 0% | 0% |
+
+Two things stand out.
+
+**The median user stops waiting; the p95 user does not.** With 20 distinct questions in
+160 requests, one request in eight is a new question and still takes the model's full
+time. p95 falls only when more than 95% of traffic repeats. Caching is a cost and median
+latency lever. For p95 the levers are a faster model, lower reasoning effort, and
+streaming, which makes the wait visible rather than shorter.
+
+**The first cache run left money on the table.** 76.9% hits when 87.5% was possible: with
+eight concurrent clients, several identical questions missed the cache at the same moment
+and each paid for its own model call. The fix was request coalescing (the first miss calls
+the model, identical requests wait for its answer). It reached the ceiling and cut cost per
+query by another 44%. The requests that waited count as hits, which is why their latency
+is not near zero. Coalescing is per instance; across replicas the same new question can
+still be answered once per replica.
+
+Against no cache at all: **87% lower cost per query and 4.7 times the throughput**, with
+the same answers.
+
+### Protection, checked over real HTTP
+
+- A request without an API key gets 401; admin endpoints without the admin token get 401,
+  and in production mode with no token configured they refuse with 503.
+- The 31st request in a minute gets 429 with `Retry-After`.
+- A request that overruns its deadline gets 504, is recorded as an error, and the
+  abandoned work adds no second trace.
+
+## What is not verified here
+
+- **No live Claude calls.** The Claude path is tested against fakes that mimic the SDK's
+  stream; the numbers above are simulated. Real latency depends on the model and effort.
+- **Docker and Cloud Run were not run on this machine** (no Docker daemon). The
+  `docker` job in CI builds the image, starts it with Redis and repeats the health, cache
+  and load checks; the Cloud Run workflow has not been executed against a project.
+- **Langfuse** export was checked for API compatibility with the installed SDK (5.2.0)
+  but not against a Langfuse server.
+
+## What I would do next
+
+1. Dense retrieval on by default, to fix the paraphrase failure, then raise the CI floor.
+2. Run the eval set against Claude on a schedule (it costs tokens, so not on every push)
+   and track that pass rate alongside the offline one.
+3. Coalesce across replicas with a short Redis lock, if traffic ever needs more than one.

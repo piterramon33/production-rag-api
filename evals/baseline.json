@@ -1,0 +1,29 @@
+{
+  "updated": "2026-11-29T12:24:52+00:00",
+  "generator": "extractive",
+  "pass_rate": 0.88,
+  "passed_cases": [
+    "abstain-malaria-pregnancy",
+    "abstain-statin-dose",
+    "abstain-warfarin-inr",
+    "cohort-antibiotic-delay",
+    "filter-recent-only",
+    "filter-research-only",
+    "htn-ace-arb-combination",
+    "htn-combination-trial",
+    "htn-creatinine-monitoring",
+    "htn-diagnosis-confirmation",
+    "htn-first-line",
+    "htn-target",
+    "htn-target-over-80",
+    "sepsis-antibiotic-timing",
+    "sepsis-blood-cultures",
+    "sepsis-critical-care-referral",
+    "sepsis-fluid-volume",
+    "sepsis-map-target",
+    "sepsis-vasopressor-first-line",
+    "t2d-ckd-drug-class",
+    "t2d-first-line",
+    "t2d-hba1c-target"
+  ]
+}

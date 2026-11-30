@@ -1,0 +1,29 @@
+# Evaluation set for the bundled synthetic corpus (data/sample_corpus). One JSON case per line.
+# expect_docs: at least one cited source id must contain one of these.
+# expect_terms: every term must appear in the answer. expect_abstain: the library does not cover it.
+# Cases marked "hard" probe known weak spots; they are kept even when they fail.
+{"id": "sepsis-vasopressor-first-line", "question": "Which vasopressor is first-line in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"]}
+{"id": "sepsis-map-target", "question": "What mean arterial pressure should be targeted when a vasopressor is started?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["65 mmHg"]}
+{"id": "sepsis-antibiotic-timing", "question": "How quickly should antibiotics be given in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["within 1 hour"]}
+{"id": "sepsis-fluid-volume", "question": "How much intravenous crystalloid fluid should be given for hypotension in sepsis?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["30 mL/kg"]}
+{"id": "sepsis-blood-cultures", "question": "Should blood cultures be taken before starting antibiotics in sepsis?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["blood cultures before"]}
+{"id": "sepsis-critical-care-referral", "question": "When should a patient with sepsis be referred to critical care?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["vasopressor is required"]}
+{"id": "htn-first-line", "question": "What is the first-line drug treatment for hypertension?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["ACE inhibitors", "calcium channel blockers"]}
+{"id": "htn-target", "question": "What is the blood pressure treatment target for most adults with hypertension?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["130/80"]}
+{"id": "htn-ace-arb-combination", "question": "Can an ACE inhibitor be combined with an ARB?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["Do not combine"]}
+{"id": "htn-creatinine-monitoring", "question": "When should serum creatinine and potassium be checked after starting an ACE inhibitor?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["1 to 2 weeks"]}
+{"id": "htn-diagnosis-confirmation", "question": "How should elevated office blood pressure be confirmed before starting drug treatment?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["ambulatory"]}
+{"id": "htn-target-over-80", "question": "How should the blood pressure target be set in adults aged 80 years or over?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["individualize"]}
+{"id": "htn-combination-trial", "question": "Did starting with a two-drug combination improve blood pressure control compared with monotherapy?", "expect_docs": ["combination-therapy-hypertension-trial"], "expect_terms": ["combination"]}
+{"id": "t2d-first-line", "question": "What is the first-line drug treatment for type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["metformin"]}
+{"id": "t2d-hba1c-target", "question": "What HbA1c target is recommended for most adults with type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["7%"]}
+{"id": "t2d-ckd-drug-class", "question": "Which drug class is preferred in type 2 diabetes with chronic kidney disease?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["SGLT2"]}
+{"id": "t2d-review-interval", "question": "How soon should type 2 diabetes treatment be reviewed after a change?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["3 months"]}
+{"id": "cohort-antibiotic-delay", "question": "What was the association between delay in antibiotics and mortality in septic shock?", "expect_docs": ["antibiotic-timing-sepsis-cohort"], "expect_terms": ["mortality"]}
+{"id": "filter-research-only", "question": "What does the evidence say about antibiotic timing in septic shock?", "doc_types": ["research_paper"], "expect_docs": ["antibiotic-timing-sepsis-cohort"], "expect_terms": ["antibiotic"]}
+{"id": "filter-recent-only", "question": "How quickly should antibiotics be given in septic shock?", "min_year": 2020, "expect_docs": ["sepsis-initial-management-protocol"], "forbid_terms": ["odds ratio"]}
+{"id": "abstain-malaria-pregnancy", "question": "How should malaria in pregnancy be treated?", "expect_abstain": true}
+{"id": "abstain-warfarin-inr", "question": "What is the recommended INR range for warfarin in atrial fibrillation?", "expect_abstain": true}
+{"id": "abstain-statin-dose", "question": "What statin dose is recommended after a myocardial infarction?", "expect_abstain": true}
+{"id": "hard-abstain-paediatric-sepsis", "question": "How should sepsis be managed in children?", "expect_abstain": true, "note": "hard: the protocol says it does not cover children, but shares every other term"}
+{"id": "hard-paraphrase-pressor", "question": "Which pressor should be started first for a patient in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"], "note": "hard: 'pressor' is a paraphrase the lexical retriever cannot match to 'vasopressor'"}

@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medical RAG - Operations</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+    --series-1: #2a78d6; --series-2: #eb6834;
+    --good: #0ca30c; --warning: #fab219; --critical: #d03b3b;
+    --good-text: #006300; --bad-text: #b02a2a; --accent: #1c5cab;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+      --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+      --series-1: #3987e5; --series-2: #d95926;
+      --good-text: #0ca30c; --bad-text: #e66767; --accent: #86b6ef;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; }
+  h1 { font-size: 1.35rem; margin: 0; }
+  h2 { font-size: .95rem; margin: 0 0 2px; }
+  .sub { color: var(--ink-2); font-size: .85rem; margin: 0; }
+  a { color: var(--accent); }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 16px 0 4px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--surface); color: var(--ink-2); padding: 6px 12px;
+                font: inherit; font-size: .85rem; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed=true] { background: var(--ink); color: var(--surface); font-weight: 600; }
+  .ghost { border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+           border-radius: 8px; padding: 6px 12px; font: inherit; font-size: .85rem; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stamp { color: var(--muted); font-size: .8rem; margin-left: auto; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+          padding: 14px 16px; min-width: 0; }
+  /* Six tiles: one row when wide, two rows of three, three rows of two on a phone. */
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+  @media (min-width: 640px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (min-width: 1100px) { .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  .tile .label { color: var(--ink-2); font-size: .82rem; }
+  .tile .value { font-size: 1.7rem; font-weight: 600; line-height: 1.25; }
+  .tile .delta { font-size: .8rem; color: var(--muted); min-height: 1.2em; }
+  .delta.good { color: var(--good-text); } .delta.bad { color: var(--bad-text); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px;
+            margin-top: 12px; }
+  .chart { position: relative; margin-top: 8px; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .chart text.end { fill: var(--ink-2); font-weight: 600; }
+  .legend { display: flex; gap: 14px; font-size: .8rem; color: var(--ink-2); margin-top: 4px; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink);
+         border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: .8rem;
+         box-shadow: 0 4px 14px rgba(0,0,0,.14); white-space: nowrap; z-index: 2; }
+  .tip b { font-weight: 600; } .tip .when { color: var(--muted); }
+  .empty { color: var(--muted); font-size: .85rem; padding: 28px 0; text-align: center; }
+  .row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px;
+          margin-top: 12px; align-items: start; }
+  ul.plain { list-style: none; margin: 8px 0 0; padding: 0; }
+  ul.plain li { padding: 8px 0; border-top: 1px solid var(--grid); font-size: .88rem; }
+  ul.plain li:first-child { border-top: 0; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: .8rem; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .dot.critical { background: var(--critical); } .dot.warning { background: var(--warning); }
+  .dot.good { background: var(--good); }
+  dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 0;
+             font-size: .85rem; }
+  dl.facts dt { color: var(--ink-2); } dl.facts dd { margin: 0; overflow-wrap: anywhere; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .84rem; }
+  th { text-align: left; color: var(--ink-2); font-weight: 600; padding: 6px 10px 6px 0;
+       border-bottom: 1px solid var(--axis); white-space: nowrap; }
+  td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--page); }
+  tr.selected td { background: var(--page); }
+  .q { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  details summary { cursor: pointer; color: var(--ink-2); font-size: .85rem; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--page); padding: 10px;
+        border-radius: 8px; font-size: .8rem; margin: 6px 0 0; max-height: 280px; overflow: auto; }
+  .passage { border-top: 1px solid var(--grid); padding: 8px 0; font-size: .85rem; }
+  .passage .meta { color: var(--ink-2); font-size: .8rem; }
+  .notice { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+            padding: 16px; margin-top: 16px; }
+  .notice input { font: inherit; padding: 7px 10px; border: 1px solid var(--axis); border-radius: 8px;
+                  background: var(--page); color: var(--ink); width: min(360px, 100%); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Operations dashboard</h1>
+    <p class="sub" id="service">Medical RAG Assistant</p>
+    <p class="sub"><a href="/">Ask a question</a> · <a href="/docs">API docs</a></p>
+  </header>
+
+  <form class="notice" id="auth" hidden>
+    <p style="margin:0 0 10px" id="auth-text">This dashboard needs the admin token.</p>
+    <input type="password" id="token" autocomplete="off" placeholder="Admin token" aria-label="Admin token">
+    <button class="ghost" type="submit">Unlock</button>
+  </form>
+
+  <div id="content" hidden>
+    <div class="filters">
+      <div class="seg" role="group" aria-label="Time window" id="windows"></div>
+      <button class="ghost" id="refresh" type="button">Refresh</button>
+      <span class="stamp" id="stamp"></span>
+    </div>
+
+    <section class="tiles" id="tiles" aria-label="Headline metrics"></section>
+
+    <section class="charts">
+      <div class="card">
+        <h2>Requests</h2>
+        <p class="sub">Answers per interval, split by fresh and served from cache</p>
+        <div class="legend">
+          <span><span class="key" style="background:var(--series-1)"></span>Fresh</span>
+          <span><span class="key" style="background:var(--series-2)"></span>From cache</span>
+        </div>
+        <div class="chart" id="chart-requests"></div>
+      </div>
+      <div class="card">
+        <h2>p95 latency</h2>
+        <p class="sub">95th percentile response time per interval</p>
+        <div class="chart" id="chart-latency"></div>
+      </div>
+      <div class="card">
+        <h2>Model spend</h2>
+        <p class="sub">US dollars per interval, from billed tokens</p>
+        <div class="chart" id="chart-cost"></div>
+      </div>
+    </section>
+    <details class="card" style="margin-top:12px">
+      <summary>View chart data as a table</summary>
+      <div class="scroll"><table id="series-table"></table></div>
+    </details>
+
+    <section class="row2">
+      <div class="card">
+        <h2>Alerts</h2>
+        <p class="sub" id="alerts-sub"></p>
+        <ul class="plain" id="alerts"></ul>
+      </div>
+      <div class="card">
+        <h2>Quality</h2>
+        <p class="sub">Latest evaluation run, live confidence and user feedback</p>
+        <dl class="facts" id="quality"></dl>
+        <ul class="plain" id="eval-failures"></ul>
+      </div>
+      <div class="card">
+        <h2>Service</h2>
+        <p class="sub">Configuration this instance is running with</p>
+        <dl class="facts" id="config"></dl>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:12px">
+      <h2>Recent answers</h2>
+      <p class="sub">Select a row to see the retrieved passages, the prompt and the tokens</p>
+      <div class="scroll"><table id="traces"></table></div>
+      <div class="empty" id="traces-empty" hidden>No answers yet. Ask a question to see a trace here.</div>
+    </section>
+
+    <section class="card" id="detail" style="margin-top:12px" hidden>
+      <h2 id="detail-title">Trace</h2>
+      <dl class="facts" id="detail-facts"></dl>
+      <div id="detail-body"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+};
+const svg = (tag, attrs) => {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+  return node;
+};
+
+const WINDOWS = [[15, "15 min"], [60, "1 hour"], [360, "6 hours"], [1440, "24 hours"]];
+let windowMinutes = 60;
+let summary = null;
+let selectedTrace = null;
+
+const fmt = {
+  ms: (v) => v == null ? "–" : v >= 10000 ? `${(v / 1000).toFixed(0)} s` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v.toFixed(v < 10 ? 1 : 0)} ms`,
+  pct: (v) => v == null ? "–" : `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`,
+  usd: (v) => v == null ? "–" : v === 0 ? "$0" : v < 0.01 ? `$${v.toFixed(4)}` : v < 1 ? `$${v.toFixed(3)}` : `$${v.toFixed(2)}`,
+  int: (v) => v == null ? "–" : v >= 10000 ? `${(v / 1000).toFixed(1)}K` : v.toLocaleString("en-US"),
+  time: (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+  clock: (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+};
+
+// ---- fetching -------------------------------------------------------------------
+async function api(path) {
+  const token = sessionStorage.getItem("medrag_admin");
+  const response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (response.status === 401 || response.status === 503) {
+    const body = await response.json().catch(() => ({}));
+    const error = new Error(body.detail || "Not available");
+    error.status = response.status;
+    throw error;
+  }
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return response.json();
+}
+
+function showAuth(error) {
+  $("content").hidden = true;
+  $("auth").hidden = false;
+  $("auth-text").textContent = error.status === 401
+    ? "This dashboard needs the admin token (MEDRAG_ADMIN_TOKEN)."
+    : error.message;
+  $("token").hidden = error.status !== 401;
+}
+
+async function load() {
+  try {
+    const [nextSummary, traces] = await Promise.all([
+      api(`/metrics/summary?window_minutes=${windowMinutes}`), api("/traces?limit=40"),
+    ]);
+    summary = nextSummary;
+    $("auth").hidden = true;
+    $("content").hidden = false;
+    render(traces);
+  } catch (error) {
+    if (error.status) showAuth(error);
+    else $("stamp").textContent = `Could not refresh: ${error.message}`;
+  }
+}
+
+// ---- tiles ----------------------------------------------------------------------
+function delta(now, before, format, higherIsBetter) {
+  if (now == null || before == null || now === before) return null;
+  const up = now > before;
+  const good = up === higherIsBetter;
+  return { text: `${up ? "▲" : "▼"} ${format(Math.abs(now - before))} vs previous window`, cls: good ? "good" : "bad" };
+}
+
+function tile(label, value, change, note) {
+  const card = el("div", "card tile");
+  card.append(el("div", "label", label), el("div", "value", value));
+  const line = el("div", `delta ${change ? change.cls : ""}`, change ? change.text : (note || ""));
+  card.append(line);
+  return card;
+}
+
+function renderTiles() {
+  const now = summary.current, before = summary.previous, report = summary.eval;
+  const points = (v) => `${(v * 100).toFixed(1)} pts`;
+  $("tiles").replaceChildren(
+    tile("p95 latency", fmt.ms(now.latency_ms.p95),
+         delta(now.latency_ms.p95, before.latency_ms.p95, fmt.ms, false),
+         `p50 ${fmt.ms(now.latency_ms.p50)}`),
+    tile("Cost per query", fmt.usd(now.cost.per_query_usd),
+         delta(now.cost.per_query_usd, before.cost.per_query_usd, fmt.usd, false),
+         `${fmt.usd(now.cost.total_usd)} total`),
+    tile("Cache hit rate", fmt.pct(now.cache_hit_rate),
+         delta(now.cache_hit_rate, before.cache_hit_rate, points, true),
+         `${fmt.int(now.cache_hits)} of ${fmt.int(now.requests - now.errors)} answers`),
+    tile("Eval pass rate", report ? fmt.pct(report.pass_rate) : "–", null,
+         report ? `${report.passed}/${report.cases} cases in the last run` : "No evaluation report yet"),
+    tile("Error rate", fmt.pct(now.error_rate),
+         delta(now.error_rate, before.error_rate, points, false),
+         `${fmt.int(now.errors)} of ${fmt.int(now.requests)} requests`),
+    tile("Requests", fmt.int(now.requests), null, `${fmt.int(summary.rate_limited_total)} rate-limited in total`),
+  );
+}
+
+// ---- charts ---------------------------------------------------------------------
+function niceMax(value) {
+  if (!(value > 0)) return 1;
+  const power = Math.pow(10, Math.floor(Math.log10(value)));
+  for (const step of [1, 2, 2.5, 5, 10]) if (value <= step * power) return step * power;
+  return 10 * power;
+}
+
+function frame(host, series, max, formatY) {
+  const width = Math.max(300, host.clientWidth), height = 190;
+  const m = { left: 46, right: 54, top: 10, bottom: 24 };
+  const plotW = width - m.left - m.right, plotH = height - m.top - m.bottom;
+  const root = svg("svg", { viewBox: `0 0 ${width} ${height}`, role: "img" });
+  const y = (v) => m.top + plotH - (v / max) * plotH;
+  const band = plotW / series.length;
+  const x = (i) => m.left + i * band;
+  for (const fraction of [0, 0.5, 1]) {
+    const py = y(max * fraction);
+    root.append(svg("line", { x1: m.left, x2: m.left + plotW, y1: py, y2: py,
+      stroke: fraction === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }));
+    const label = svg("text", { x: m.left - 8, y: py + 4, "text-anchor": "end" });
+    label.textContent = formatY(max * fraction);
+    root.append(label);
+  }
+  for (const [index, anchor] of [[0, "start"], [Math.floor(series.length / 2), "middle"], [series.length - 1, "end"]]) {
+    const label = svg("text", { x: index === 0 ? m.left : index === series.length - 1 ? m.left + plotW : x(index) + band / 2,
+      y: height - 6, "text-anchor": anchor });
+    label.textContent = fmt.time(series[index].t + (index === series.length - 1 ? summary.bucket_seconds : 0));
+    root.append(label);
+  }
+  return { root, x, y, band, m, plotW, plotH, width, height };
+}
+
+function attachHover(host, f, series, describe, onMove) {
+  const tip = el("div", "tip");
+  tip.hidden = true;
+  host.append(tip);
+  series.forEach((point, i) => {
+    const hit = svg("rect", { x: f.x(i), y: f.m.top, width: f.band, height: f.plotH, fill: "transparent" });
+    hit.addEventListener("pointerenter", () => {
+      tip.replaceChildren(el("div", "when", `${fmt.clock(point.t)} – ${fmt.clock(point.t + summary.bucket_seconds)}`));
+      for (const [name, value] of describe(point)) {
+        const row = el("div");
+        row.append(el("b", "", value), ` ${name}`);
+        tip.append(row);
+      }
+      tip.hidden = false;
+      const scale = host.clientWidth / f.width;
+      const left = (f.x(i) + f.band / 2) * scale;
+      tip.style.top = "0px";
+      tip.style.left = `${Math.min(Math.max(0, left - tip.offsetWidth / 2), host.clientWidth - tip.offsetWidth)}px`;
+      if (onMove) onMove(i);
+    });
+    hit.addEventListener("pointerleave", () => { tip.hidden = true; if (onMove) onMove(null); });
+    f.root.append(hit);
+  });
+}
+
+function topRounded(x, y, w, h, r) {
+  r = Math.min(r, h, w / 2);
+  return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+}
+
+function columnChart(host, series, parts, formatY, describe, label, emptyText) {
+  host.replaceChildren();
+  const total = (p) => parts.reduce((sum, part) => sum + part.value(p), 0);
+  const peak = Math.max(...series.map(total));
+  if (!(peak > 0)) { host.append(el("div", "empty", emptyText || "No data in this window yet.")); return; }
+  const f = frame(host, series, niceMax(peak), formatY);
+  f.root.setAttribute("aria-label", label);
+  const barW = Math.max(2, Math.min(24, f.band - 2));
+  series.forEach((point, i) => {
+    let base = 0;
+    const live = parts.filter((part) => part.value(point) > 0);
+    live.forEach((part, index) => {
+      const value = part.value(point);
+      const top = f.y(base + value), bottom = f.y(base);
+      const gap = index > 0 ? 2 : 0;  // a surface gap separates stacked segments
+      const height = Math.max(1, bottom - top - gap);
+      const left = f.x(i) + (f.band - barW) / 2;
+      const last = index === live.length - 1;
+      f.root.append(last
+        ? svg("path", { d: topRounded(left, top, barW, height, 4), fill: part.color })
+        : svg("rect", { x: left, y: top, width: barW, height, fill: part.color }));
+      base += value;
+    });
+  });
+  attachHover(host, f, series, describe);
+  host.prepend(f.root);
+}
+
+function lineChart(host, series, value, formatY, describe, label) {
+  host.replaceChildren();
+  const known = series.map(value).filter((v) => v != null);
+  if (!known.length) { host.append(el("div", "empty", "No data in this window yet.")); return; }
+  const f = frame(host, series, niceMax(Math.max(...known)), formatY);
+  f.root.setAttribute("aria-label", label);
+  const cx = (i) => f.x(i) + f.band / 2;
+  let run = [], lastIndex = -1;
+  const flush = () => {
+    if (run.length > 1) {
+      f.root.append(svg("path", { d: "M" + run.map(([px, py]) => `${px},${py}`).join(" L"), fill: "none",
+        stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    } else if (run.length === 1) {  // an isolated interval still needs a visible mark
+      f.root.append(svg("circle", { cx: run[0][0], cy: run[0][1], r: 4, fill: "var(--series-1)",
+        stroke: "var(--surface)", "stroke-width": 2 }));
+    }
+    run = [];
+  };
+  series.forEach((point, i) => {
+    const v = value(point);
+    if (v == null) { flush(); return; }
+    run.push([cx(i), f.y(v)]);
+    lastIndex = i;
+  });
+  flush();
+  const lastValue = value(series[lastIndex]);
+  f.root.append(svg("circle", { cx: cx(lastIndex), cy: f.y(lastValue), r: 4, fill: "var(--series-1)",
+    stroke: "var(--surface)", "stroke-width": 2 }));
+  const end = svg("text", { x: cx(lastIndex) + 9, y: f.y(lastValue) + 4, class: "end" });
+  end.textContent = formatY(lastValue);
+  f.root.append(end);
+  const cross = svg("line", { y1: f.m.top, y2: f.m.top + f.plotH, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+  const marker = svg("circle", { r: 4, fill: "var(--series-1)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" });
+  f.root.append(cross, marker);
+  attachHover(host, f, series, describe, (i) => {
+    const v = i == null ? null : value(series[i]);
+    cross.setAttribute("visibility", i == null ? "hidden" : "visible");
+    marker.setAttribute("visibility", v == null ? "hidden" : "visible");
+    if (i != null) { cross.setAttribute("x1", cx(i)); cross.setAttribute("x2", cx(i)); }
+    if (v != null) { marker.setAttribute("cx", cx(i)); marker.setAttribute("cy", f.y(v)); }
+  });
+  host.prepend(f.root);
+}
+
+function renderCharts() {
+  const series = summary.series;
+  columnChart($("chart-requests"), series, [
+    { color: "var(--series-1)", value: (p) => p.requests - p.cache_hits },
+    { color: "var(--series-2)", value: (p) => p.cache_hits },
+  ], (v) => fmt.int(Math.round(v)), (p) => [
+    ["fresh", fmt.int(p.requests - p.cache_hits)], ["from cache", fmt.int(p.cache_hits)], ["errors", fmt.int(p.errors)],
+  ], "Requests per interval, fresh and from cache");
+  lineChart($("chart-latency"), series, (p) => p.p95_ms, fmt.ms,
+    (p) => [["p95 latency", fmt.ms(p.p95_ms)], ["requests", fmt.int(p.requests)]],
+    "p95 latency per interval");
+  columnChart($("chart-cost"), series, [{ color: "var(--series-1)", value: (p) => p.cost_usd }],
+    fmt.usd, (p) => [["model spend", fmt.usd(p.cost_usd)], ["requests", fmt.int(p.requests)]],
+    "Model spend per interval",
+    series.some((p) => p.requests) ? "$0 in this window: no billed model calls (offline mode or cache hits)." : null);
+
+  const table = $("series-table");
+  table.replaceChildren();
+  const head = el("tr");
+  for (const [name, cls] of [["Interval start", ""], ["Requests", "num"], ["From cache", "num"], ["Errors", "num"], ["p95 latency", "num"], ["Model spend", "num"]]) {
+    head.append(el("th", cls, name));
+  }
+  table.append(head);
+  for (const p of series) {
+    const row = el("tr");
+    row.append(el("td", "", fmt.clock(p.t)), el("td", "num", fmt.int(p.requests)), el("td", "num", fmt.int(p.cache_hits)),
+      el("td", "num", fmt.int(p.errors)), el("td", "num", fmt.ms(p.p95_ms)), el("td", "num", fmt.usd(p.cost_usd)));
+    table.append(row);
+  }
+}
+
+// ---- alerts, quality, configuration -----------------------------------------------
+function facts(host, pairs) {
+  host.replaceChildren();
+  for (const [name, value] of pairs) host.append(el("dt", "", name), el("dd", "", value));
+}
+
+function renderPanels() {
+  const alerts = summary.alerts, now = summary.current, report = summary.eval, service = summary.service;
+  $("alerts-sub").textContent = alerts.length
+    ? `${alerts.length} firing` : "Checked against latency, errors, quality and cost thresholds";
+  const list = $("alerts");
+  list.replaceChildren();
+  if (!alerts.length) {
+    const item = el("li");
+    const status = el("span", "status");
+    status.append(el("span", "dot good"), "All clear");
+    item.append(status);
+    list.append(item);
+  }
+  for (const alert of alerts) {
+    const item = el("li");
+    const status = el("span", "status");
+    status.append(el("span", `dot ${alert.severity}`), `${alert.severity === "critical" ? "Critical" : "Warning"} · ${alert.name.replace(/_/g, " ")}`);
+    item.append(status, el("div", "", alert.message), el("div", "sub", `Since ${fmt.clock(alert.since)}`));
+    list.append(item);
+  }
+
+  const feedback = now.feedback;
+  facts($("quality"), [
+    ["Eval pass rate", report ? `${fmt.pct(report.pass_rate)} (${report.passed}/${report.cases}), ${report.generator} generator` : "No report yet: run `medrag eval`"],
+    ["Eval run", report ? `${new Date(report.ran_at).toLocaleString()}${report.commit ? ` · ${report.commit.slice(0, 7)}` : ""}` : "–"],
+    ["Groundedness", report && report.metrics ? fmt.pct(report.metrics.groundedness) : "–"],
+    ["Abstention accuracy", report && report.metrics ? fmt.pct(report.metrics.abstention_accuracy) : "–"],
+    ["Mean confidence", now.mean_confidence == null ? "–" : now.mean_confidence.toFixed(2)],
+    ["Abstention rate", fmt.pct(now.abstention_rate)],
+    ["Degraded answers", `${fmt.pct(now.fallback_rate)} (${fmt.int(now.fallbacks)})`],
+    ["User feedback", feedback.up + feedback.down ? `${feedback.up} helpful, ${feedback.down} not helpful (${fmt.pct(feedback.positive_rate)} positive)` : "No ratings in this window"],
+  ]);
+  const failures = $("eval-failures");
+  failures.replaceChildren();
+  for (const result of ((report && report.results) || []).filter((r) => !r.passed).slice(0, 6)) {
+    const item = el("li");
+    item.append(el("b", "", result.id), el("div", "sub", result.failures.join("; ")));
+    failures.append(item);
+  }
+
+  const circuit = Object.entries(service.circuit || {}).map(([model, state]) => `${model}: ${state}`).join(", ");
+  facts($("config"), [
+    ["Generator", service.model ? `${service.generator} (${service.model})` : service.generator],
+    ["Fallback models", service.fallback_models.length ? service.fallback_models.join(", ") : "none"],
+    ["Circuit breaker", circuit || "all closed"],
+    ["Store", service.store],
+    ["Answer cache", service.cache_enabled ? `on, ${Math.round(service.cache_ttl_seconds / 60)} min TTL` : "off"],
+    ["Embedding cache", summary.embedding_cache.hit_rate == null ? "no dense retrieval traffic" : `${fmt.pct(summary.embedding_cache.hit_rate)} hit rate`],
+    ["Rate limit", service.rate_limit_per_minute ? `${service.rate_limit_per_minute} requests per minute per client` : "off"],
+    ["Time to first token", `p95 ${fmt.ms(now.ttft_ms.p95)}`],
+    ["Tokens", `${fmt.int(now.tokens.input)} in, ${fmt.int(now.tokens.output)} out`],
+  ]);
+  $("service").textContent = `Medical RAG Assistant ${service.version}`;
+}
+
+// ---- traces -----------------------------------------------------------------------
+function renderTraces(traces) {
+  const table = $("traces");
+  table.replaceChildren();
+  $("traces-empty").hidden = traces.length > 0;
+  if (!traces.length) return;
+  const head = el("tr");
+  for (const [name, cls] of [["Time", ""], ["Status", ""], ["Question", ""], ["Latency", "num"], ["Tokens", "num"], ["Cost", "num"], ["Served by", ""], ["Confidence", "num"]]) {
+    head.append(el("th", cls, name));
+  }
+  table.append(head);
+  for (const t of traces) {
+    const row = el("tr", `pick${t.trace_id === selectedTrace ? " selected" : ""}`);
+    row.tabIndex = 0;
+    const status = el("span", "status");
+    status.append(el("span", `dot ${t.status === "ok" ? "good" : "critical"}`), t.status === "ok" ? (t.abstained ? "Abstained" : "Answered") : "Error");
+    const served = t.status !== "ok" ? "–" : t.cached ? "cache" : t.fallback ? `${t.generator} (fallback)` : (t.model || t.generator);
+    const statusCell = el("td");
+    statusCell.append(status);
+    row.append(el("td", "", fmt.clock(t.ts)), statusCell, el("td", "q", t.question || "(content not stored)"),
+      el("td", "num", fmt.ms(t.latency_ms)), el("td", "num", fmt.int((t.input_tokens || 0) + (t.output_tokens || 0))),
+      el("td", "num", fmt.usd(t.cost_usd)), el("td", "", served),
+      el("td", "num", t.confidence == null ? "–" : t.confidence.toFixed(2)));
+    const open = () => showTrace(t.trace_id);
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } });
+    table.append(row);
+  }
+}
+
+async function showTrace(traceId) {
+  selectedTrace = traceId;
+  let t;
+  try { t = await api(`/traces/${traceId}`); } catch (error) { return; }
+  $("detail").hidden = false;
+  $("detail-title").textContent = `Trace ${t.trace_id.slice(0, 12)}`;
+  const stages = Object.entries(t.stages).map(([name, value]) => `${name.replace("_ms", "")} ${fmt.ms(value)}`).join(" · ");
+  facts($("detail-facts"), [
+    ["Question", t.question || "(content not stored)"],
+    ["When", new Date(t.ts * 1000).toLocaleString()],
+    ["Route", `${t.route}${t.cached ? ", served from cache" : ""}`],
+    ["Latency", `${fmt.ms(t.latency_ms)}${t.ttft_ms != null ? ` (first text after ${fmt.ms(t.ttft_ms)})` : ""}`],
+    ["Stages", stages || "–"],
+    ["Model", t.model || t.generator || "–"],
+    ["Tokens", `${fmt.int(t.usage.input_tokens)} in, ${fmt.int(t.usage.output_tokens)} out, ${fmt.int(t.usage.cache_read_input_tokens)} cache read`],
+    ["Cost", t.cost_usd == null ? "unknown (model not in the price table)" : fmt.usd(t.cost_usd)],
+    ["Outcome", t.status !== "ok" ? `Error: ${t.error}` : t.abstained ? "Abstained" : `Answered, confidence ${t.confidence.toFixed(2)} (${(t.confidence_label || "").replace(/_/g, " ")}), ${t.citations} citation(s)`],
+    ["Fallback", t.fallback ? `${t.fallback}: ${t.failed_attempts.join(" | ")}` : "none"],
+    ["Feedback", t.feedback ? `${t.feedback.rating === "up" ? "Helpful" : "Not helpful"}${t.feedback.comment ? `: ${t.feedback.comment}` : ""}` : "none"],
+  ]);
+  const body = $("detail-body");
+  body.replaceChildren();
+  if (t.answer) {
+    const block = el("details");
+    block.open = true;
+    block.append(el("summary", "", "Answer"), el("pre", "", t.answer));
+    body.append(block);
+  }
+  const passages = el("details");
+  passages.open = true;
+  passages.append(el("summary", "", `Retrieved passages (${t.retrieved.length})`));
+  for (const p of t.retrieved) {
+    const item = el("div", "passage");
+    item.append(el("b", "", `${p.rank}. ${p.title}`),
+      el("div", "meta", `${p.section || "no section"} · question coverage ${fmt.pct(p.query_coverage)} · ${p.chunk_id}`));
+    if (p.text) item.append(el("div", "", p.text));
+    passages.append(item);
+  }
+  body.append(passages);
+  if (t.prompt) {
+    const prompt = el("details");
+    prompt.append(el("summary", "", "Prompt sent to the model"), el("pre", "", JSON.stringify(t.prompt, null, 2)));
+    body.append(prompt);
+  }
+  if (t.warnings.length) {
+    const warnings = el("details");
+    warnings.append(el("summary", "", `Warnings (${t.warnings.length})`), el("pre", "", t.warnings.join("\n")));
+    body.append(warnings);
+  }
+  $("detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// ---- wiring ---------------------------------------------------------------------
+function render(traces) {
+  renderTiles();
+  renderCharts();
+  renderPanels();
+  renderTraces(traces);
+  $("stamp").textContent = `Updated ${fmt.clock(summary.generated_at)} · refreshes every 15 s`;
+}
+
+for (const [minutes, label] of WINDOWS) {
+  const button = el("button", "", label);
+  button.type = "button";
+  button.setAttribute("aria-pressed", String(minutes === windowMinutes));
+  button.addEventListener("click", () => {
+    windowMinutes = minutes;
+    for (const other of $("windows").children) other.setAttribute("aria-pressed", String(other === button));
+    load();
+  });
+  $("windows").append(button);
+}
+$("refresh").addEventListener("click", load);
+$("auth").addEventListener("submit", (event) => {
+  event.preventDefault();
+  sessionStorage.setItem("medrag_admin", $("token").value);
+  load();
+});
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (summary) renderCharts(); }, 150);
+});
+load();
+setInterval(() => { if (!document.hidden) load(); }, 15000);
+</script>
+</body>
+</html>

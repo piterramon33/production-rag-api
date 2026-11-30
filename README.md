@@ -1,0 +1,352 @@
+# Production RAG API
+
+The Medical RAG Assistant, made production-ready: a cached, traced, rate-limited API that
+streams its answers, runs its evaluation set on every change, and shows quality, p95
+latency and cost per query on a dashboard.
+
+It answers clinical questions from your own library of guidelines, research papers and
+protocols. Every statement carries a citation to the passage that supports it, and every
+answer carries a confidence score you can inspect.
+
+> [!WARNING]
+> **Decision support for qualified healthcare professionals. Not a medical device.**
+> This software has not been clinically validated or cleared by any regulator. It can
+> retrieve the wrong passage, and a language model can misread a correct one. Verify every
+> statement against the cited source before acting on it. The bundled documents are
+> **synthetic demo content**, not real guidance.
+
+## What "production-ready" means here
+
+| Capability | What it does | Where |
+|---|---|---|
+| Streaming API | `POST /query/stream` sends the answer as server-sent events while it is written | `api.py` |
+| Caching | Repeated questions are served from Redis; query and passage embeddings are embedded once | `cache.py`, `store.py` |
+| Tracing | Every answer leaves a trace: retrieved passages, prompt, tokens, cost, timings | `tracing.py`, `service.py` |
+| Evaluation in CI | 25 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
+| Rate limits | Per-client requests per minute, shared across instances | `ratelimit.py` |
+| Timeouts | A hard deadline per model attempt, and a whole-request backstop | `generation.py`, `api.py` |
+| Fallback | Primary model, then a fallback model, then verbatim excerpts; a circuit breaker skips a model that keeps failing | `generation.py`, `pipeline.py` |
+| Deploy | Docker image with a health check, compose stack with Redis, Cloud Run service | `Dockerfile`, `docker-compose.yml`, `deploy/` |
+| Dashboard | Quality, p95 latency, cost per query, cache hit rate, error rate, recent traces | `/dashboard` |
+| Alerts | Fires when latency, errors, quality or cost get worse; optional webhook | `alerts.py` |
+| Feedback | Thumbs up/down on each answer, logged against its trace | `/feedback`, web UI |
+
+## Quickstart
+
+Requires Python 3.11 or newer.
+
+```bash
+git clone https://github.com/piterramon33/production-rag-api.git
+cd production-rag-api
+python -m venv .venv
+# Windows: .venv\Scripts\activate        macOS/Linux: source .venv/bin/activate
+pip install -e ".[llm]"
+
+medrag ingest data/sample_corpus
+medrag serve        # http://127.0.0.1:8000  (UI)   /dashboard   /docs
+```
+
+Out of the box this runs in offline **extractive** mode: no API key, no cost, nothing
+leaves the machine. For synthesized answers set a Claude API key before `serve`:
+
+```bash
+export ANTHROPIC_API_KEY=...        # PowerShell: $env:ANTHROPIC_API_KEY = "..."
+```
+
+With Docker, the API and Redis come up together:
+
+```bash
+docker compose up --build           # http://127.0.0.1:8080 and /dashboard
+```
+
+## HTTP API
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /query` | Answer in one JSON response. Body: `question`, optional `top_k`, `doc_types`, `min_year` |
+| `POST /query/stream` | The same answer as server-sent events |
+| `POST /feedback` | `{"trace_id", "rating": "up" \| "down", "comment"}` |
+| `GET /documents` | Indexed sources |
+| `GET /healthz` | Liveness: the process is up |
+| `GET /health` | Readiness: index loaded, store status, active generator |
+| `GET /traces`, `GET /traces/{id}` | Recent answers, and one answer in full (admin) |
+| `GET /metrics/summary` | Everything the dashboard shows, as JSON (admin) |
+| `GET /metrics` | Prometheus text exposition (admin) |
+| `GET /alerts` | Alerts currently firing (admin) |
+| `POST /admin/eval-report` | CI publishes the latest evaluation report (admin) |
+| `GET /`, `GET /dashboard` | Web UI and operations dashboard |
+
+```bash
+curl -s http://127.0.0.1:8000/query \
+  -H "Content-Type: application/json" \
+  -d '{"question": "First-line drug treatment for hypertension?", "doc_types": ["guideline"]}'
+```
+
+The response is the answer (`statements`, `citations`, `confidence`, `abstained`,
+`warnings`, `retrieved`) plus `meta`: `trace_id`, `cached`, `latency_ms`, `model`, `usage`,
+`cost_usd` and `fallback`. Response headers repeat the essentials: `X-Trace-Id`,
+`X-Cache: HIT|MISS`, `X-RateLimit-Remaining`, `X-Request-ID`.
+
+### Streaming
+
+```bash
+curl -N http://127.0.0.1:8000/query/stream \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Which vasopressor is first-line in septic shock?"}'
+```
+
+| Event | Meaning |
+|---|---|
+| `sources` | Retrieval finished: the passages found |
+| `delta` | A fragment of draft answer text |
+| `reset` | Discard the draft: a model failed part-way and another is taking over |
+| `answer` | The final answer, identical to the `/query` body |
+| `error` | `{status, detail}`; the stream then ends |
+| `done` | End of stream |
+
+Draft text is provisional. Citations are validated only once the answer is complete, and
+an answer left with no valid citation is withheld. Clients must replace the draft with
+the `answer` event, which is what the bundled web UI does.
+
+## Caching
+
+- **Answers.** The key is a hash of the normalized question (case, spacing and trailing
+  punctuation ignored), the filters, and the pipeline's namespace: index fingerprint,
+  generator, model, effort. Re-ingesting documents or changing model therefore invalidates
+  the cache by itself. TTL is one hour (`MEDRAG_CACHE_TTL`).
+- **No stampedes.** When several identical questions miss the cache at once, the first
+  one calls the model and the others wait for its answer instead of each paying for a call.
+- **Degraded answers are never cached.** If a fallback model or verbatim excerpts answered,
+  the next asker gets a fresh attempt instead of an hour of the degraded answer.
+- **Embeddings.** With dense retrieval enabled, each query and each passage is embedded once
+  per TTL (30 days). Re-ingesting re-embeds only passages that changed.
+- **Redis down?** The service keeps answering from an in-process store and reconnects on
+  its own. You lose cache hits and cross-instance rate limits, not answers.
+
+Without `REDIS_URL` everything uses the in-process store: fine for one instance, not
+shared across several.
+
+## Tracing
+
+Every answer gets a trace id (in the response, the headers and the logs). `GET /traces/{id}`
+and the dashboard show, for that answer: the retrieved passages with their scores, the
+prompt sent to the model, token counts, cost, per-stage timings, which model answered,
+any fallback and why, and the user's feedback.
+
+Traces are kept in the store for 7 days. To also send them to **Langfuse**, install the
+extra and set the keys; feedback is forwarded as a score on the same trace:
+
+```bash
+pip install "medrag[obs]"
+export LANGFUSE_PUBLIC_KEY=... LANGFUSE_SECRET_KEY=... LANGFUSE_HOST=https://cloud.langfuse.com
+```
+
+Cost is computed from the tokens the API reports and a price table in `tracing.py`
+(USD per million tokens, a November 2026 snapshot of Anthropic's first-party rates).
+Override it with `MEDRAG_PRICES` when prices change. A model missing from the table is
+reported as *unpriced*, never as free.
+
+## Reliability
+
+| Failure | What happens |
+|---|---|
+| Too many requests from one client | `429` with `Retry-After`. 30 per minute per API key or IP (`MEDRAG_RATE_LIMIT`) |
+| A model is slow | Each attempt has a hard deadline (`MEDRAG_LLM_TIMEOUT`, 60 s); then the next model is tried |
+| A model fails (5xx, overload, rate limit, timeout) | The fallback model answers (`MEDRAG_FALLBACK_MODELS`); the response says so in `meta.fallback` and `warnings` |
+| Every model fails | Verbatim excerpts from the retrieved passages, flagged as such |
+| A model keeps failing | After 3 failures in a row it is skipped for 30 s instead of costing its timeout on every request |
+| Bad credentials | No other model is tried (it would fail the same way) |
+| The whole request overruns | `504` after `MEDRAG_REQUEST_TIMEOUT` (120 s), recorded as an error |
+| A safety filter declines | The API retries on the model's default fallback (`MEDRAG_FALLBACKS`) |
+| Redis is down | In-process store until it returns |
+
+## Evaluation in CI
+
+`evals/eval_set.jsonl` holds 25 cases for the bundled corpus. Each states what a correct
+answer must do: cite a given source, contain given terms, or abstain because the library
+does not cover the question. A case passes only if all of that holds **and** the answer is
+grounded: every citation points at a retrieved passage and every quote appears in it verbatim.
+
+```bash
+medrag eval --corpus data/sample_corpus --baseline evals/baseline.json --min-pass-rate 0.85
+```
+
+```text
+Evaluation: 22/25 cases passed (88%), generator extractive
+  retrieval_hit_rate     100%
+  answerable_pass_rate   90%
+  abstention_accuracy    75%
+  groundedness           100%
+  FAIL t2d-review-interval: abstained on an answerable question
+  FAIL hard-abstain-paediatric-sepsis: answered a question the library does not cover (expected abstention)
+  FAIL hard-paraphrase-pressor: answer is missing: norepinephrine
+```
+
+The three failures are real weaknesses of lexical retrieval and extractive answers, kept
+in the set on purpose rather than tuned away.
+
+CI runs this on every push and pull request (`.github/workflows/ci.yml`). The job fails if
+the pass rate is below 85%, below the committed baseline, or if a case that passed in the
+baseline now fails. The Docker build runs the same gate, so a regressed build never
+becomes an image. After an intended improvement, record the new bar:
+
+```bash
+medrag eval --corpus data/sample_corpus --baseline evals/baseline.json --update-baseline
+```
+
+CI uses the extractive generator because it is deterministic and free. To evaluate the
+Claude path, run `medrag eval --generator claude` with a key set; that spends tokens.
+
+## Dashboard and alerts
+
+`/dashboard` shows, for a window of 15 minutes to 24 hours: p95 latency, cost per query,
+cache hit rate, eval pass rate and error rate (each against the previous window), requests
+and spend over time, firing alerts, quality signals, and recent answers with their traces.
+
+| Alert | Fires when (defaults) |
+|---|---|
+| `latency_p95_high` | p95 over the last 15 min exceeds 15 s |
+| `latency_p95_regression` | p95 is more than 1.5x the previous 15 min |
+| `error_rate_high` | more than 5% of requests failed |
+| `quality_fallback_high` | more than 20% of fresh answers were degraded |
+| `quality_feedback_low` | fewer than 60% of at least 5 ratings were positive |
+| `eval_pass_rate_low` | the latest evaluation run passed under 80% |
+| `eval_regression` | the latest evaluation run regressed against its baseline |
+| `cost_per_query_high` | cost per query exceeds `MEDRAG_ALERT_COST_PER_QUERY` (off by default) |
+
+Traffic rules need at least 20 requests in the window before they can fire. Each alert is
+logged when it starts and when it resolves, and posted once per change to
+`MEDRAG_ALERT_WEBHOOK` (Slack-compatible) if set.
+
+## The five numbers
+
+| Metric | Where to read it |
+|---|---|
+| p95 latency | Dashboard, `GET /metrics/summary` (`current.latency_ms.p95`), `medrag_latency_ms{quantile="0.95"}` |
+| Cost per query | Dashboard, `current.cost.per_query_usd`, `meta.cost_usd` on each answer |
+| Cache hit rate | Dashboard, `current.cache_hit_rate`, `X-Cache` header |
+| Eval pass rate in CI | The `eval` job summary and its `eval-report` artifact; dashboard |
+| Error rate | Dashboard, `current.error_rate`, `error_rate_high` alert |
+
+To produce them under load:
+
+```bash
+python scripts/loadtest.py --url http://127.0.0.1:8080 --requests 300 --concurrency 8
+```
+
+`docs/POST.md` has the numbers measured for this repository and how they were taken.
+
+## Deploy
+
+### Docker
+
+The image runs as a non-root user, builds the index and runs the evaluation gate at build
+time, and declares a `HEALTHCHECK` on `/healthz`. It defaults to `MEDRAG_ENV=production`,
+which keeps the admin endpoints closed until `MEDRAG_ADMIN_TOKEN` is set.
+
+```bash
+docker build -t medrag .
+docker run -p 8080:8080 -e MEDRAG_ADMIN_TOKEN=... -e REDIS_URL=redis://host:6379/0 medrag
+```
+
+To serve your own library, replace `data/sample_corpus` before building, or mount an index
+at `MEDRAG_INDEX`. Scale by adding containers: each holds the index in memory and shares
+cache, limits and traces through Redis.
+
+### Cloud Run
+
+`deploy/cloudrun/service.yaml` defines the service (start-up and liveness probes, secrets
+from Secret Manager) and `.github/workflows/deploy.yml` builds and applies it on demand.
+One-time setup:
+
+1. Create an Artifact Registry repository named `medrag` and enable Cloud Run and Cloud Build.
+2. Create the secrets `anthropic-api-key`, `medrag-admin-token`, `medrag-api-keys` and
+   `medrag-redis-url` in Secret Manager, readable by the service's runtime account.
+3. Set up Workload Identity Federation for GitHub and add the repository variables
+   `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_DEPLOY_SERVICE_ACCOUNT`.
+4. Run the **Deploy to Cloud Run** workflow. It ends with a smoke test of `/healthz` and `/health`.
+
+To show the eval pass rate of the latest commit on the deployed dashboard, add the
+variable `MEDRAG_URL` and the secret `MEDRAG_ADMIN_TOKEN` to the repository.
+
+## Security
+
+- **API keys.** Set `MEDRAG_API_KEYS` and callers must send `X-API-Key` (or a bearer token).
+  Unset, the query API is open: keep it on a private network.
+- **Admin token.** Traces contain question text. `MEDRAG_ADMIN_TOKEN` guards `/traces`,
+  `/metrics` and `/alerts`; in production mode they refuse to serve without it.
+- **Client address.** Behind a proxy set `MEDRAG_PROXY_HOPS` to the number of proxies you
+  trust; the address is then taken from the right of `X-Forwarded-For`, which a client
+  cannot forge. Left at 0 the header is ignored.
+- **Logs** are JSON lines on stdout and never contain question text.
+
+## Privacy
+
+- In extractive mode nothing leaves the machine.
+- With Claude enabled, the question and the retrieved passages are sent to the Anthropic
+  API. **Do not put patient-identifiable information in questions** unless your agreement
+  with the provider covers it.
+- Traces and cached answers store the question and answer text in Redis for their
+  retention period. Set `MEDRAG_TRACE_CONTENT=off` to keep only ids, numbers and a hash of
+  the question; set `MEDRAG_CACHE=off` to store no answers at all.
+- With Langfuse enabled, trace content is also sent there.
+
+## Configuration
+
+Every variable is listed with its default in [`.env.example`](.env.example). The ones you
+are most likely to set: `ANTHROPIC_API_KEY`, `REDIS_URL`, `MEDRAG_API_KEYS`,
+`MEDRAG_ADMIN_TOKEN`, `MEDRAG_MODEL`, `MEDRAG_EFFORT`, `MEDRAG_RATE_LIMIT`,
+`MEDRAG_ALERT_WEBHOOK`.
+
+`MEDRAG_EFFORT` (default `high`) is the main latency and cost lever on the Claude path:
+lower effort answers faster and cheaper. Measure it against the eval set before changing it.
+
+## How an answer is made
+
+```mermaid
+flowchart LR
+    Q[Question] --> L{Rate limit<br/>and auth}
+    L --> C{Answer<br/>cache}
+    C -- hit --> A
+    C -- miss --> R[Hybrid retrieval<br/>BM25 + optional dense]
+    R --> G{Enough of the<br/>question covered?}
+    G -- no --> X[Abstain]
+    G -- yes --> S[Generate<br/>model, fallback model,<br/>or excerpts]
+    S --> V[Validate citations<br/>and score confidence]
+    V --> A[Answer + trace<br/>tokens, cost, timings]
+    X --> A
+```
+
+Retrieval, the evidence gate, citation validation and confidence scoring are unchanged
+from the original assistant; the code comments in `retrieval.py`, `pipeline.py` and
+`confidence.py` describe them. Confidence is a transparent heuristic, not a calibrated
+probability.
+
+## Limitations
+
+- **No live model calls in the tests.** The Claude path (streaming, fallback chain,
+  deadlines, usage) is tested against a fake client that mimics the SDK's stream.
+- **Cost after a refusal fallback is approximate.** When the API reroutes a declined request
+  to another model server-side, the whole call is priced at the answering model's rate.
+- **Request coalescing is per instance.** Two replicas that receive the same new question
+  at the same moment each call the model once.
+- **The rate limiter uses a fixed window**, so a client can spend two windows' budget
+  across a boundary.
+- **A timed-out model call is abandoned, not cancelled.** Its thread runs until the SDK's
+  own timeout, so tokens already generated are still billed.
+- **Lexical retrieval misses paraphrase** ("pressor" does not match "vasopressor"). Enable
+  dense retrieval to narrow that gap; the `fastembed` adapter itself is not covered by tests.
+- **Confidence is uncalibrated**, and disagreement between sources is left to the model to report.
+- **English only. Single process per container, in-memory search**: suited to thousands of
+  passages, not millions.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

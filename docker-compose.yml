@@ -1,0 +1,39 @@
+# Local stack: the API plus Redis. `docker compose up --build`, then open
+# http://127.0.0.1:8080 (ask a question) and http://127.0.0.1:8080/dashboard.
+#
+# This file runs in development mode on loopback only, so the dashboard is open without
+# a token. For anything reachable by others, set MEDRAG_ENV=production and the secrets.
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      MEDRAG_ENV: ${MEDRAG_ENV:-development}
+      REDIS_URL: redis://redis:6379/0
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MEDRAG_MODEL: ${MEDRAG_MODEL:-claude-opus-5-5}
+      MEDRAG_EFFORT: ${MEDRAG_EFFORT:-high}
+      MEDRAG_RATE_LIMIT: ${MEDRAG_RATE_LIMIT:-30}
+      MEDRAG_API_KEYS: ${MEDRAG_API_KEYS:-}
+      MEDRAG_ADMIN_TOKEN: ${MEDRAG_ADMIN_TOKEN:-}
+      MEDRAG_ALERT_WEBHOOK: ${MEDRAG_ALERT_WEBHOOK:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # A cache, not a database: no persistence, bounded memory, evict the least recently used.
+    command: ["redis-server", "--save", "", "--appendonly", "no",
+              "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
