@@ -18,16 +18,13 @@ from .models import DocType, RetrievedChunk
 from .text import abbreviations_in, query_terms, split_sentences, tokenize
 
 
-# Statements of scope that name what follows them as not covered: "It does not cover
-# children or pregnancy", "This guideline excludes ...", "not intended for use in ...".
-# Only forward-looking wording is recognised. "Patients over 80 were excluded" describes a
-# study population and is left alone.
-_EXCLUSION_RE = re.compile(
-    r"\b(?:(?:does|do|is|are) not (?:cover|apply to|address|include)"
-    r"|excludes"
-    r"|(?:is |are )?not (?:intended|validated|suitable) (?:for use in|for|in))\b",
-    re.IGNORECASE,
-)
+# Statements of scope: "It does not cover children or pregnancy", "This protocol does not
+# apply to ...". Only that wording counts. Content statements such as "First-line treatment
+# does not include beta blockers", "This drug is not intended for use in children" or a
+# study's "patients over 80 were excluded" answer questions and must not hide the source.
+_EXCLUSION_RE = re.compile(r"\b(?:does|do) not (?:cover|apply to)\b", re.IGNORECASE)
+# The excluded list ends at the first clause boundary: "does not cover children, which ..."
+_CLAUSE_END_RE = re.compile(r"[,;:(]|\b(?:which|who|because|unless|except|but|as)\b", re.IGNORECASE)
 
 
 def _scope_exclusions(index: CorpusIndex) -> dict[str, frozenset[str]]:
@@ -48,8 +45,11 @@ def _scope_exclusions(index: CorpusIndex) -> dict[str, frozenset[str]]:
             if match is None:
                 elsewhere[chunk.doc_id].update(tokenize(sentence))
                 continue
+            clause = sentence[match.end():]
+            end = _CLAUSE_END_RE.search(clause)
             elsewhere[chunk.doc_id].update(tokenize(sentence[: match.start()]))
-            named[chunk.doc_id].update(tokenize(sentence[match.end():]))
+            elsewhere[chunk.doc_id].update(tokenize(clause[end.start():] if end else ""))
+            named[chunk.doc_id].update(tokenize(clause[: end.start()] if end else clause))
     return {
         doc_id: frozenset(terms - elsewhere[doc_id])
         for doc_id, terms in named.items()

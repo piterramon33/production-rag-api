@@ -77,7 +77,7 @@ def test_bundled_eval_set_meets_its_committed_baseline(rag: MedicalRAG):
     baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
 
     assert compare_to_baseline(report, baseline) == []
-    assert report.cases == 31 and report.pass_rate >= 0.85
+    assert report.cases == 32 and report.pass_rate >= 0.85
     assert report.metrics["abstention_accuracy"] == 1.0    # including stated-scope exclusions
     assert report.metrics["groundedness"] == 1.0           # every quote is verbatim
     assert report.metrics["retrieval_hit_rate"] == 1.0

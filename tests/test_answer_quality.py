@@ -71,6 +71,28 @@ def test_an_exclusion_never_removes_the_documents_own_topic(tmp_path: Path):
     assert "3 months" in answer.text()
 
 
+def test_content_statements_are_not_scope_exclusions(tmp_path: Path):
+    htn = """---
+title: Hypertension in Adults
+doc_type: guideline
+year: 2024
+---
+
+## Treatment
+
+First-line treatment does not include beta blockers. This drug is not intended for use in
+pregnancy. The guideline does not cover children, which are covered by a separate guideline.
+"""
+    retriever = HybridRetriever(_corpus(tmp_path, htn=htn))
+    assert not retriever.excludes("htn", "beta")
+    assert not retriever.excludes("htn", "pregnancy")
+    assert retriever.excludes("htn", "children")
+    assert not retriever.excludes("htn", "separate")  # after the clause boundary
+    answer = MedicalRAG(retriever.index).ask("Are beta blockers first-line for hypertension?")
+    assert not answer.abstained
+    assert "does not include beta blockers" in answer.text()
+
+
 def test_a_source_that_excludes_the_population_does_not_answer_for_it(tmp_path: Path):
     answer = MedicalRAG(_corpus(tmp_path, t2d=T2D)).ask(
         "Which drug is first-line for children with type 2 diabetes?"

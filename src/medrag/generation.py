@@ -162,14 +162,18 @@ class ExtractiveGenerator:
                 )
                 scored.append((score, complete, rank, position, sentence, item.chunk.chunk_id))
 
-        # Keep only sentences nearly as good as the best one, plus complete ones. A
-        # sentence that shares the setting ("septic shock") but not the subject
-        # ("vasopressor") is a near miss.
+        # Keep only sentences nearly as good as the best one. A sentence that shares the
+        # setting ("septic shock") but not the subject ("vasopressor") is a near miss.
+        # Complete sentences get a second chance, but compete among themselves on the same
+        # terms, so "Once blood pressure is at target, review..." does not ride along with
+        # the sentence that actually states the target.
         best_score = max((c[0] for c in scored), default=0.0)
+        best_complete = max((c[0] for c in scored if c[1]), default=0.0)
         candidates = [
             (1.0 if complete else score, rank, position, sentence, chunk_id)
             for score, complete, rank, position, sentence, chunk_id in scored
-            if complete or score >= self.sentence_floor * best_score
+            if score >= self.sentence_floor * best_score
+            or (complete and score >= self.sentence_floor * best_complete)
         ]
 
         chosen: list[tuple[float, int, int, str, str]] = []

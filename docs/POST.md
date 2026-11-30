@@ -29,7 +29,7 @@ does not become an hour of excerpt-only answers.
 scores, the exact prompt, token counts, cost, and per-stage timings. The dashboard opens
 any recent answer to that level; Langfuse gets a copy when configured.
 
-**Evaluation on every change.** 31 questions with known expectations: cite this source,
+**Evaluation on every change.** 32 questions with known expectations: cite this source,
 contain this dose, or abstain because the library does not cover it. A case passes only if
 its citations point at retrieved passages and every quote appears there verbatim. CI fails
 the build when the pass rate drops below 85% or below the committed baseline, and the
@@ -60,7 +60,7 @@ questions drawn from a pool of 20 distinct ones.
 |---|---|
 | | First version | Now |
 |---|---|---|
-| Eval pass rate | 88% (22 of 25) | **97%** (30 of 31) |
+| Eval pass rate | 88% (22 of 25) | **94%** (30 of 32) |
 | Groundedness (quotes verbatim in the cited passage) | 100% | 100% |
 | Expected source retrieved | 100% | 100% |
 | Abstained when it should | 75% (3 of 4) | 100% (6 of 6) |
@@ -89,9 +89,20 @@ before and after, not just the pass count. The diff showed three things:
 - My first attempt at the title rule let near-miss sentences into two answers that had been
   fine. Both cases still passed, so only the diff caught it.
 
-Six held-out cases were added after the fixes and not used to tune them. Five pass. The
-failure is a real paraphrase: "once it is controlled" for the guideline's "at target".
-It stays in the set, and the gate keeps everything else from getting worse.
+The pass rate is not the whole picture, so I also compared old and new answers on 19
+reworded questions outside the set:
+
+- 15 answers were unchanged.
+- Three improved: "narrowed" now finds "narrow it once the pathogen is known", and
+  "hypertension in children" no longer quotes the sepsis protocol's scope line as an answer.
+- One got worse: "How is sepsis recognised?" now quotes a diabetes sentence about
+  recognising hypoglycaemia. Folding made "recognised" match "recognise", a word only the
+  diabetes guideline uses, and BM25 lets one rare word outweigh "sepsis".
+
+That regression went into the set as a held-out case, next to six written after the fixes
+and not used to tune them. Five of the seven pass. The other failure is a real paraphrase:
+"once it is controlled" for the guideline's "at target". Both stay, and the gate keeps
+everything else from getting worse.
 
 ### Offline mode (no model), 400 requests
 

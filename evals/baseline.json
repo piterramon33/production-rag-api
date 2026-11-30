@@ -1,7 +1,7 @@
 {
-  "updated": "2026-11-30T15:23:28+00:00",
+  "updated": "2026-11-30T15:32:45+00:00",
   "generator": "extractive",
-  "pass_rate": 0.9677,
+  "pass_rate": 0.9375,
   "passed_cases": [
     "abstain-malaria-pregnancy",
     "abstain-statin-dose",

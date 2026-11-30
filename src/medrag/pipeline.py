@@ -144,13 +144,17 @@ class MedicalRAG:
                 item for item in retrieved
                 if not self.retriever.excluded_terms(item.document.doc_id, weights)
             ]
-        if observer is not None:
-            observer.retrieved(retrieved, (time.perf_counter() - started) * 1000.0)
         scope_notes = [
             f"{title} states that it does not cover {label_terms(terms, question).replace(', ', ' or ')}."
             for title, terms in excluded.items()
         ]
-        if not self._has_evidence(retrieved):
+        answerable = self._has_evidence(retrieved)
+        if observer is not None:
+            # The trace and the stream show the same passages the answer will carry: the
+            # usable ones, or on abstention every passage considered, excluded ones included.
+            shown = retrieved if answerable else considered
+            observer.retrieved(shown, (time.perf_counter() - started) * 1000.0)
+        if not answerable:
             found = {term for item in retrieved for term in item.matched_terms}
             out_of_scope = {term for terms in excluded.values() for term in terms}
             missing = [term for term in weights if term not in found and term not in out_of_scope]

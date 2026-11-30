@@ -22,7 +22,7 @@ answer carries a confidence score you can inspect.
 | Streaming API | `POST /query/stream` sends the answer as server-sent events while it is written | `api.py` |
 | Caching | Repeated questions are served from Redis; query and passage embeddings are embedded once | `cache.py`, `store.py` |
 | Tracing | Every answer leaves a trace: retrieved passages, prompt, tokens, cost, timings | `tracing.py`, `service.py` |
-| Evaluation in CI | 31 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
+| Evaluation in CI | 32 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
 | Rate limits | Per-client requests per minute, shared across instances | `ratelimit.py` |
 | Timeouts | A hard deadline per model attempt, and a whole-request backstop | `generation.py`, `api.py` |
 | Fallback | Primary model, then a fallback model, then verbatim excerpts; a circuit breaker skips a model that keeps failing | `generation.py`, `pipeline.py` |
@@ -162,7 +162,7 @@ reported as *unpriced*, never as free.
 
 ## Evaluation in CI
 
-`evals/eval_set.jsonl` holds 31 cases for the bundled corpus. Each states what a correct
+`evals/eval_set.jsonl` holds 32 cases for the bundled corpus. Each states what a correct
 answer must do: cite a given source, contain given terms, or abstain because the library
 does not cover the question. A case passes only if all of that holds **and** the answer is
 grounded: every citation points at a retrieved passage and every quote appears in it verbatim.
@@ -172,12 +172,13 @@ medrag eval --corpus data/sample_corpus --baseline evals/baseline.json --min-pas
 ```
 
 ```text
-Evaluation: 30/31 cases passed (97%), generator extractive
+Evaluation: 30/32 cases passed (94%), generator extractive
   retrieval_hit_rate     100%
-  answerable_pass_rate   96%
+  answerable_pass_rate   92%
   abstention_accuracy    100%
   groundedness           100%
   FAIL hard-paraphrase-bp-controlled: did not cite any of: hypertension-adults-guideline; answer is missing: once a year
+  FAIL hard-rare-word-recognised: did not cite any of: sepsis-initial-management-protocol; answer is missing: organ dysfunction
 ```
 
 The first version scored 22/25 (88%). Three changes fixed its failures:
@@ -193,9 +194,14 @@ The first version scored 22/25 (88%). Three changes fixed its failures:
 - **A short list of clinical synonyms** ("pressor" → "vasopressor", "renal" → "kidney")
   is spelled out like abbreviations. This fixes listed words, not paraphrase in general.
 
-Six cases marked held-out were written after the fixes and not used to tune them. Five
-pass. The one failure is kept: "once it is controlled" means "at target" in the guideline,
-and "controlled" matches the trial's "controlled trial" instead.
+Seven cases marked held-out were written after the fixes and not used to tune them. Five
+pass. The two failures stay in the set:
+
+- "Once it is controlled" means "at target" in the guideline, and "controlled" matches
+  the trial's "controlled trial" instead.
+- "How is sepsis recognised?" is a regression caused by the folding. "recognised" now
+  matches "recognise", which only the diabetes guideline uses, and that rare word outweighs
+  "sepsis". The protocol's heading says "Recognition".
 
 CI runs this on every push and pull request (`.github/workflows/ci.yml`). The job fails if
 the pass rate is below 85%, below the committed baseline, or if a case that passed in the
@@ -349,8 +355,10 @@ probability.
 - **Lexical retrieval misses paraphrase.** A curated synonym list covers a few words
   ("pressor"), but "controlled" for "at target" still fails. Enable dense retrieval to
   narrow that gap; the `fastembed` adapter itself is not covered by tests.
-- **Scope exclusions are read from wording**, such as "does not cover", "excludes" and "not
-  intended for". A study's "patients over 80 were excluded" is not treated as a scope limit.
+- **Scope exclusions are read from two phrasings only**: "does not cover" and "does not
+  apply to". Other wording, such as "excludes" or a study's "patients over 80 were
+  excluded", is not treated as a scope limit, because the same words also state content
+  ("treatment does not include beta blockers") that answers questions.
 - **Confidence is uncalibrated**, and disagreement between sources is left to the model to report.
 - **English only. Single process per container, in-memory search**: suited to thousands of
   passages, not millions.
