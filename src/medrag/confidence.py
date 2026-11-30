@@ -16,6 +16,7 @@ from __future__ import annotations
 from datetime import date
 
 from .models import Confidence, DocType, RetrievedChunk, SourceDocument, Statement
+from .text import label_terms
 
 WEIGHTS: dict[str, float] = {
     "retrieval_match": 0.30,
@@ -88,6 +89,7 @@ def score_answer(
     *,
     extractive: bool = False,
     current_year: int | None = None,
+    question: str | None = None,
 ) -> Confidence:
     """Score an answer given its statements and the retrieved chunks it cites."""
     if not cited:
@@ -104,7 +106,7 @@ def score_answer(
     rationale.append(
         f"Cited passages contain {len(term_weights) - len(missing)} of {len(term_weights)} "
         "key question terms"
-        + (f" (not found: {', '.join(missing)})." if missing else ".")
+        + (f" (not found: {label_terms(missing, question or '')})." if missing else ".")
     )
     similarities = [i.dense_similarity for i in cited if i.dense_similarity is not None]
     if similarities:

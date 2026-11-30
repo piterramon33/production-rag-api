@@ -5,7 +5,7 @@ from .index import CorpusIndex
 from .models import Answer, Citation, Confidence, DocType, SourceDocument
 from .pipeline import MedicalRAG, build_generator
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = [
     "Answer",

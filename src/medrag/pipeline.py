@@ -16,6 +16,7 @@ from .generation import ClaudeGenerator, ExtractiveGenerator, GenerationError, G
 from .index import CorpusIndex
 from .models import Answer, Citation, DocType, GenerationResult, RetrievedChunk, Statement
 from .retrieval import HybridRetriever
+from .text import label_terms
 
 if TYPE_CHECKING:
     from .store import Store
@@ -24,6 +25,11 @@ NO_EVIDENCE = (
     "The indexed sources do not contain enough evidence to answer this question. "
     "The closest passages are listed for reference only."
 )
+
+
+# Bump when retrieval or answer selection changes, so answers cached by an older version
+# are not served after a deploy. The index fingerprint only tracks the documents.
+ANSWER_LOGIC_VERSION = "2"
 
 
 def index_fingerprint(index: CorpusIndex) -> str:
@@ -75,6 +81,7 @@ class MedicalRAG:
         """
         generator = self.generator
         parts = [
+            f"v{ANSWER_LOGIC_VERSION}",
             self.fingerprint,
             generator.name,
             str(getattr(generator, "model", "")),
@@ -124,17 +131,42 @@ class MedicalRAG:
             question, top_k or self.top_k, doc_types=doc_types, min_year=min_year
         )
         weights = self.retriever.term_weights(question)
+        # A source that says it does not cover part of the question ("does not cover
+        # children") must not answer it, from any of its passages.
+        excluded: dict[str, list[str]] = {}
+        for item in retrieved:
+            terms = self.retriever.excluded_terms(item.document.doc_id, weights)
+            if terms:
+                excluded[item.document.title] = terms
+        considered = retrieved
+        if excluded:
+            retrieved = [
+                item for item in retrieved
+                if not self.retriever.excluded_terms(item.document.doc_id, weights)
+            ]
         if observer is not None:
             observer.retrieved(retrieved, (time.perf_counter() - started) * 1000.0)
+        scope_notes = [
+            f"{title} states that it does not cover {label_terms(terms, question).replace(', ', ' or ')}."
+            for title, terms in excluded.items()
+        ]
         if not self._has_evidence(retrieved):
             found = {term for item in retrieved for term in item.matched_terms}
-            missing = [term for term in weights if term not in found]
+            out_of_scope = {term for terms in excluded.values() for term in terms}
+            missing = [term for term in weights if term not in found and term not in out_of_scope]
             reason = "No indexed passage covers enough of the question."
             if missing:
-                reason += f" Not found in the library: {', '.join(missing)}."
-            return self._abstain(question, retrieved, reason, self.generator.name)
+                reason += f" Not found in the library: {label_terms(missing, question)}."
+            explanation = NO_EVIDENCE
+            if scope_notes:
+                reason += " " + " ".join(scope_notes)
+                explanation = " ".join(scope_notes) + " No other indexed source covers this question."
+            # The closest passages, excluded ones included, stay listed for reference.
+            return self._abstain(
+                question, considered, reason, self.generator.name, explanation=explanation
+            )
 
-        warnings: list[str] = []
+        warnings: list[str] = [f"{note} It was not used for this answer." for note in scope_notes]
         # Generators written before streaming existed take no ``sink``; only pass it on request.
         streaming = {"sink": observer} if observer is not None else {}
         fallback: str | None = None
@@ -183,7 +215,7 @@ class MedicalRAG:
         ]
         if uncovered:
             warnings.append(
-                f"The cited sources do not mention: {', '.join(uncovered)}. "
+                f"The cited sources do not mention: {label_terms(uncovered, question)}. "
                 "Check that the answer addresses your whole question."
             )
         if any(c.synthetic for c in citations):
@@ -200,6 +232,7 @@ class MedicalRAG:
                 weights,
                 extractive=result.generator == ExtractiveGenerator.name,
                 current_year=self.current_year,
+                question=question,
             ),
             generator=result.generator,
             warnings=warnings,

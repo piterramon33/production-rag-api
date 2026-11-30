@@ -2,6 +2,8 @@
 # expect_docs: at least one cited source id must contain one of these.
 # expect_terms: every term must appear in the answer. expect_abstain: the library does not cover it.
 # Cases marked "hard" probe known weak spots; they are kept even when they fail.
+# Cases marked "held-out" were written after the scope, inflection and synonym fixes and were
+# not used to tune them.
 {"id": "sepsis-vasopressor-first-line", "question": "Which vasopressor is first-line in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"]}
 {"id": "sepsis-map-target", "question": "What mean arterial pressure should be targeted when a vasopressor is started?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["65 mmHg"]}
 {"id": "sepsis-antibiotic-timing", "question": "How quickly should antibiotics be given in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["within 1 hour"]}
@@ -25,5 +27,11 @@
 {"id": "abstain-malaria-pregnancy", "question": "How should malaria in pregnancy be treated?", "expect_abstain": true}
 {"id": "abstain-warfarin-inr", "question": "What is the recommended INR range for warfarin in atrial fibrillation?", "expect_abstain": true}
 {"id": "abstain-statin-dose", "question": "What statin dose is recommended after a myocardial infarction?", "expect_abstain": true}
-{"id": "hard-abstain-paediatric-sepsis", "question": "How should sepsis be managed in children?", "expect_abstain": true, "note": "hard: the protocol says it does not cover children, but shares every other term"}
-{"id": "hard-paraphrase-pressor", "question": "Which pressor should be started first for a patient in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"], "note": "hard: 'pressor' is a paraphrase the lexical retriever cannot match to 'vasopressor'"}
+{"id": "hard-abstain-paediatric-sepsis", "question": "How should sepsis be managed in children?", "expect_abstain": true, "note": "hard: the protocol says it does not cover children, but shares every other term. Passes through stated-scope exclusion"}
+{"id": "hard-paraphrase-pressor", "question": "Which pressor should be started first for a patient in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"], "note": "hard: 'pressor' is a paraphrase the lexical retriever cannot match to 'vasopressor'. Passes only through the curated synonym list"}
+{"id": "heldout-inflection-kidney-checked", "question": "How often should kidney function be checked in adults taking metformin?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["once a year"], "note": "held-out"}
+{"id": "heldout-synonym-renal", "question": "Which drug is preferred for renal disease in type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["SGLT2 inhibitor"], "note": "held-out"}
+{"id": "heldout-exclusion-pregnant", "question": "How should septic shock be treated in pregnant women?", "expect_abstain": true, "note": "held-out"}
+{"id": "heldout-exclusion-child-fluids", "question": "How much intravenous fluid should a child with sepsis receive?", "expect_abstain": true, "note": "held-out"}
+{"id": "heldout-exclusion-adult-still-answered", "question": "How much intravenous fluid should an adult with sepsis receive?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["30 mL/kg"], "note": "held-out: the scope exclusion must not block the population the protocol does cover"}
+{"id": "hard-paraphrase-bp-controlled", "question": "How often should blood pressure be reviewed once it is controlled?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["once a year"], "note": "held-out, hard: the guideline says 'at target', not 'controlled', and 'controlled' matches the trial's 'controlled trial'. Needs dense retrieval"}

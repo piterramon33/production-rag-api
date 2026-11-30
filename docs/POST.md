@@ -29,7 +29,7 @@ does not become an hour of excerpt-only answers.
 scores, the exact prompt, token counts, cost, and per-stage timings. The dashboard opens
 any recent answer to that level; Langfuse gets a copy when configured.
 
-**Evaluation on every change.** 25 questions with known expectations: cite this source,
+**Evaluation on every change.** 31 questions with known expectations: cite this source,
 contain this dose, or abstain because the library does not cover it. A case passes only if
 its citations point at retrieved passages and every quote appears there verbatim. CI fails
 the build when the pass rate drops below 85% or below the committed baseline, and the
@@ -58,16 +58,40 @@ questions drawn from a pool of 20 distinct ones.
 
 | Metric | Value |
 |---|---|
-| Eval pass rate | **88%** (22 of 25) |
-| Groundedness (quotes verbatim in the cited passage) | 100% |
-| Expected source retrieved | 100% |
-| Abstained when it should | 75% (3 of 4) |
+| | First version | Now |
+|---|---|---|
+| Eval pass rate | 88% (22 of 25) | **97%** (30 of 31) |
+| Groundedness (quotes verbatim in the cited passage) | 100% | 100% |
+| Expected source retrieved | 100% | 100% |
+| Abstained when it should | 75% (3 of 4) | 100% (6 of 6) |
 
-The three failures are kept in the set on purpose. One is a paraphrase ("pressor" for
-"vasopressor") that lexical retrieval cannot match; one is a question about children that
-the sepsis protocol explicitly excludes but otherwise matches word for word; one is an
-answerable question where the extractive selector is too strict. They are the next things
-to fix, and the gate keeps them from getting worse in the meantime.
+The first version failed three cases. Each had a different cause:
+
+- **The diabetes review interval.** I first blamed a strict sentence selector, but the
+  cause was lexical. "reviewed" did not match "Review", so the right sentence fell just
+  under the threshold. Folding "-ed" and "-ing" fixed the match. It also exposed a second
+  problem: the sentence never says "diabetes" because the guideline's title does. Now a
+  sentence that states everything the question asks beyond its document's topic is kept.
+- **Sepsis in children.** The protocol says it "does not cover children", and the
+  pipeline quoted exactly that sentence as the answer. Sources that state their scope are
+  now held to it. The protocol no longer answers for children or pregnancy, and the
+  abstention names the source and what it excludes.
+- **"Pressor" for "vasopressor".** This is fixed by a short curated synonym list, not by
+  any understanding of paraphrase.
+
+Folding inflections changed every question's term weights, so I diffed all 25 answers
+before and after, not just the pass count. The diff showed three things:
+
+- One answer lost an irrelevant sentence, and two lost a useful one, such as the
+  out-of-office exception in the hypertension diagnosis answer. All three still pass.
+- Five false warnings disappeared, such as "the sources do not mention: targeted" on an
+  answer quoting "Target a mean arterial pressure…".
+- My first attempt at the title rule let near-miss sentences into two answers that had been
+  fine. Both cases still passed, so only the diff caught it.
+
+Six held-out cases were added after the fixes and not used to tune them. Five pass. The
+failure is a real paraphrase: "once it is controlled" for the guideline's "at target".
+It stays in the set, and the gate keeps everything else from getting worse.
 
 ### Offline mode (no model), 400 requests
 
@@ -143,7 +167,8 @@ the same answers.
 
 ## What I would do next
 
-1. Dense retrieval on by default, to fix the paraphrase failure, then raise the CI floor.
+1. Dense retrieval on by default, to fix the remaining paraphrase failure without growing
+   the synonym list, then raise the CI floor.
 2. Run the eval set against Claude on a schedule (it costs tokens, so not on every push)
    and track that pass rate alongside the offline one.
 3. Coalesce across replicas with a short Redis lock, if traffic ever needs more than one.

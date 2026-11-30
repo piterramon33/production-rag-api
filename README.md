@@ -22,7 +22,7 @@ answer carries a confidence score you can inspect.
 | Streaming API | `POST /query/stream` sends the answer as server-sent events while it is written | `api.py` |
 | Caching | Repeated questions are served from Redis; query and passage embeddings are embedded once | `cache.py`, `store.py` |
 | Tracing | Every answer leaves a trace: retrieved passages, prompt, tokens, cost, timings | `tracing.py`, `service.py` |
-| Evaluation in CI | 25 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
+| Evaluation in CI | 31 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
 | Rate limits | Per-client requests per minute, shared across instances | `ratelimit.py` |
 | Timeouts | A hard deadline per model attempt, and a whole-request backstop | `generation.py`, `api.py` |
 | Fallback | Primary model, then a fallback model, then verbatim excerpts; a circuit breaker skips a model that keeps failing | `generation.py`, `pipeline.py` |
@@ -162,7 +162,7 @@ reported as *unpriced*, never as free.
 
 ## Evaluation in CI
 
-`evals/eval_set.jsonl` holds 25 cases for the bundled corpus. Each states what a correct
+`evals/eval_set.jsonl` holds 31 cases for the bundled corpus. Each states what a correct
 answer must do: cite a given source, contain given terms, or abstain because the library
 does not cover the question. A case passes only if all of that holds **and** the answer is
 grounded: every citation points at a retrieved passage and every quote appears in it verbatim.
@@ -172,18 +172,30 @@ medrag eval --corpus data/sample_corpus --baseline evals/baseline.json --min-pas
 ```
 
 ```text
-Evaluation: 22/25 cases passed (88%), generator extractive
+Evaluation: 30/31 cases passed (97%), generator extractive
   retrieval_hit_rate     100%
-  answerable_pass_rate   90%
-  abstention_accuracy    75%
+  answerable_pass_rate   96%
+  abstention_accuracy    100%
   groundedness           100%
-  FAIL t2d-review-interval: abstained on an answerable question
-  FAIL hard-abstain-paediatric-sepsis: answered a question the library does not cover (expected abstention)
-  FAIL hard-paraphrase-pressor: answer is missing: norepinephrine
+  FAIL hard-paraphrase-bp-controlled: did not cite any of: hypertension-adults-guideline; answer is missing: once a year
 ```
 
-The three failures are real weaknesses of lexical retrieval and extractive answers, kept
-in the set on purpose rather than tuned away.
+The first version scored 22/25 (88%). Three changes fixed its failures:
+
+- **Inflections are folded.** "reviewed" now matches "Review treatment 3 months after any
+  change". A sentence also no longer has to repeat its document's topic: that line is
+  about type 2 diabetes because the guideline is.
+- **Sources that state their scope are respected.** The sepsis protocol says it "does not
+  cover children or pregnancy", so it no longer answers questions about either. The
+  answer names the source and what it excludes. A term counts as excluded only if the
+  document never discusses it elsewhere, so "does not cover type 1 diabetes" cannot
+  knock out a type 2 guideline.
+- **A short list of clinical synonyms** ("pressor" → "vasopressor", "renal" → "kidney")
+  is spelled out like abbreviations. This fixes listed words, not paraphrase in general.
+
+Six cases marked held-out were written after the fixes and not used to tune them. Five
+pass. The one failure is kept: "once it is controlled" means "at target" in the guideline,
+and "controlled" matches the trial's "controlled trial" instead.
 
 CI runs this on every push and pull request (`.github/workflows/ci.yml`). The job fails if
 the pass rate is below 85%, below the committed baseline, or if a case that passed in the
@@ -334,8 +346,11 @@ probability.
   across a boundary.
 - **A timed-out model call is abandoned, not cancelled.** Its thread runs until the SDK's
   own timeout, so tokens already generated are still billed.
-- **Lexical retrieval misses paraphrase** ("pressor" does not match "vasopressor"). Enable
-  dense retrieval to narrow that gap; the `fastembed` adapter itself is not covered by tests.
+- **Lexical retrieval misses paraphrase.** A curated synonym list covers a few words
+  ("pressor"), but "controlled" for "at target" still fails. Enable dense retrieval to
+  narrow that gap; the `fastembed` adapter itself is not covered by tests.
+- **Scope exclusions are read from wording**, such as "does not cover", "excludes" and "not
+  intended for". A study's "patients over 80 were excluded" is not treated as a scope limit.
 - **Confidence is uncalibrated**, and disagreement between sources is left to the model to report.
 - **English only. Single process per container, in-memory search**: suited to thousands of
   passages, not millions.

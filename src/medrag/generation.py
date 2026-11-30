@@ -142,21 +142,35 @@ class ExtractiveGenerator:
         top_weight = max((weights[term] for term in matched), default=0.0)
         subject = {term for term in matched if weights[term] >= 0.9 * top_weight}
 
-        candidates: list[tuple[float, int, int, str, str]] = []
+        scored: list[tuple[float, bool, int, int, str, str]] = []
         for rank, item in eligible:
+            # Question terms the document's title already establishes. A sentence need not
+            # repeat them: "Review treatment 3 months after any change" is about type 2
+            # diabetes because the guideline is.
+            context = set(tokenize(item.document.title)) & weights.keys()
             for position, sentence in enumerate(_chunk_sentences(item.chunk.text)):
                 tokens = set(tokenize(sentence))
                 score = sum(w for term, w in weights.items() if term in tokens) / total
                 if score < self.min_sentence_match or word_count(sentence) < 5:
                     continue
-                if subject and not subject & tokens:
+                if subject and not subject & (tokens | context):
                     continue
-                candidates.append((score, rank, position, sentence, item.chunk.chunk_id))
+                # Complete: the sentence states everything the question asks beyond its
+                # document's topic, and at least one of those things is not in the title.
+                complete = bool((tokens & weights.keys()) - context) and all(
+                    term in tokens or term in context for term in weights
+                )
+                scored.append((score, complete, rank, position, sentence, item.chunk.chunk_id))
 
-        # Keep only sentences nearly as good as the best one. A sentence that shares the
-        # setting ("septic shock") but not the subject ("vasopressor") is a near miss.
-        best_score = max((c[0] for c in candidates), default=0.0)
-        candidates = [c for c in candidates if c[0] >= self.sentence_floor * best_score]
+        # Keep only sentences nearly as good as the best one, plus complete ones. A
+        # sentence that shares the setting ("septic shock") but not the subject
+        # ("vasopressor") is a near miss.
+        best_score = max((c[0] for c in scored), default=0.0)
+        candidates = [
+            (1.0 if complete else score, rank, position, sentence, chunk_id)
+            for score, complete, rank, position, sentence, chunk_id in scored
+            if complete or score >= self.sentence_floor * best_score
+        ]
 
         chosen: list[tuple[float, int, int, str, str]] = []
         per_chunk: dict[str, int] = {}

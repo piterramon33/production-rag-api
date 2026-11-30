@@ -77,7 +77,8 @@ def test_bundled_eval_set_meets_its_committed_baseline(rag: MedicalRAG):
     baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
 
     assert compare_to_baseline(report, baseline) == []
-    assert report.cases == 25 and report.pass_rate >= 0.85
+    assert report.cases == 31 and report.pass_rate >= 0.85
+    assert report.metrics["abstention_accuracy"] == 1.0    # including stated-scope exclusions
     assert report.metrics["groundedness"] == 1.0           # every quote is verbatim
     assert report.metrics["retrieval_hit_rate"] == 1.0
     assert report.generator == "extractive" and report.baseline_pass_rate == baseline["pass_rate"]
@@ -102,13 +103,20 @@ def test_cli_eval_gates_on_pass_rate_and_baseline(tmp_path, capsys, monkeypatch)
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     output = tmp_path / "report.json"
     baseline = tmp_path / "baseline.json"
-    base = ["eval", "--cases", str(CASES), "--corpus", str(ROOT / "data" / "sample_corpus"),
+    # The shipped set may pass in full, so add one case that cannot pass to exercise the floor.
+    cases = tmp_path / "cases.jsonl"
+    lines = [line for line in CASES.read_text(encoding="utf-8").splitlines()
+             if line.strip() and not line.startswith("#")]
+    lines.append(json.dumps({"id": "cannot-pass", "question": "Which vasopressor is first-line "
+                             "in septic shock?", "expect_abstain": True}))
+    cases.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    base = ["eval", "--cases", str(cases), "--corpus", str(ROOT / "data" / "sample_corpus"),
             "--output", str(output)]
 
     main([*base, "--baseline", str(baseline), "--update-baseline"])
     assert "cases passed" in capsys.readouterr().out
     report = json.loads(output.read_text(encoding="utf-8"))
-    assert report["cases"] == 25 and len(report["results"]) == 25
+    assert report["cases"] == len(lines) and len(report["results"]) == len(lines)
     assert json.loads(baseline.read_text(encoding="utf-8"))["pass_rate"] == report["pass_rate"]
 
     main([*base, "--baseline", str(baseline), "--min-pass-rate", "0.8"])   # passes its own gate

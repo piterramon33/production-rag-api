@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from array import array
 from collections import Counter, defaultdict
 from collections.abc import Iterable
@@ -14,7 +15,46 @@ from pathlib import Path
 from .embeddings import Embedder
 from .index import CorpusIndex
 from .models import DocType, RetrievedChunk
-from .text import abbreviations_in, query_terms, tokenize
+from .text import abbreviations_in, query_terms, split_sentences, tokenize
+
+
+# Statements of scope that name what follows them as not covered: "It does not cover
+# children or pregnancy", "This guideline excludes ...", "not intended for use in ...".
+# Only forward-looking wording is recognised. "Patients over 80 were excluded" describes a
+# study population and is left alone.
+_EXCLUSION_RE = re.compile(
+    r"\b(?:(?:does|do|is|are) not (?:cover|apply to|address|include)"
+    r"|excludes"
+    r"|(?:is |are )?not (?:intended|validated|suitable) (?:for use in|for|in))\b",
+    re.IGNORECASE,
+)
+
+
+def _scope_exclusions(index: CorpusIndex) -> dict[str, frozenset[str]]:
+    """Per document, the terms it says it does not cover and never discusses otherwise.
+
+    A term counts only if it appears nowhere else in the document, title and headings
+    included, so "does not cover type 1 diabetes" in a type 2 guideline excludes "1"
+    at most, never "diabetes".
+    """
+    named: dict[str, set[str]] = defaultdict(set)
+    elsewhere: dict[str, set[str]] = defaultdict(set)
+    for doc_id, document in index.documents.items():
+        elsewhere[doc_id].update(tokenize(document.title))
+    for chunk in index.chunks:
+        elsewhere[chunk.doc_id].update(tokenize(chunk.section or ""))
+        for sentence in split_sentences(chunk.text):
+            match = _EXCLUSION_RE.search(sentence)
+            if match is None:
+                elsewhere[chunk.doc_id].update(tokenize(sentence))
+                continue
+            elsewhere[chunk.doc_id].update(tokenize(sentence[: match.start()]))
+            named[chunk.doc_id].update(tokenize(sentence[match.end():]))
+    return {
+        doc_id: frozenset(terms - elsewhere[doc_id])
+        for doc_id, terms in named.items()
+        if terms - elsewhere[doc_id]
+    }
 
 
 class BM25Index:
@@ -138,6 +178,7 @@ class HybridRetriever:
             token_lists.append(tokens)
             self._token_sets.append(frozenset(tokens))
             document_terms[chunk.doc_id].update(tokens)
+        self._excluded = _scope_exclusions(index)
         self.bm25 = BM25Index(token_lists)
         # In how many source documents each term appears. Chunk-level frequency would
         # make a term look common just because one long document is about it.
@@ -174,8 +215,17 @@ class HybridRetriever:
         return weights
 
     def document_mentions(self, doc_id: str, term: str) -> bool:
-        """Whether a (normalized) term appears anywhere in the given source document."""
-        return term in self._document_terms.get(doc_id, ())
+        """Whether a document discusses a (normalized) term, beyond saying it excludes it."""
+        return term in self._document_terms.get(doc_id, ()) and not self.excludes(doc_id, term)
+
+    def excludes(self, doc_id: str, term: str) -> bool:
+        """Whether the document states it does not cover this term ("does not cover children")."""
+        return term in self._excluded.get(doc_id, ())
+
+    def excluded_terms(self, doc_id: str, terms: Iterable[str]) -> list[str]:
+        """The given terms that this document says are outside its scope."""
+        excluded = self._excluded.get(doc_id, frozenset())
+        return [term for term in terms if term in excluded]
 
     def _allowed(self, doc_types: set[DocType] | None, min_year: int | None) -> list[bool]:
         allowed: list[bool] = []

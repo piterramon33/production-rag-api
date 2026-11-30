@@ -67,7 +67,7 @@ class Scripted:
 def test_health_reports_index_store_and_cache(client: TestClient):
     assert client.get("/healthz").json() == {"status": "ok"}
     health = client.get("/health").json()
-    assert health == {"status": "ok", "version": "0.2.0", "documents": 5,
+    assert health == {"status": "ok", "version": "0.2.1", "documents": 5,
                       "chunks": health["chunks"], "generator": "extractive", "model": None,
                       "store": "memory", "store_ok": True, "cache": True}
     documents = client.get("/documents").json()

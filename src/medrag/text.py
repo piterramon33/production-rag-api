@@ -55,11 +55,32 @@ _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\[])")
 _ABBREV_END_RE = re.compile(r"(?:\b(?:e\.g|i\.e|vs|approx|Dr|Fig|No|et al)\.)$", re.IGNORECASE)
 
 
+_DOUBLED_FINAL = re.compile(r"([bgmnprt])\1$")
+
+
 def _normalize(token: str) -> str:
-    """Fold simple plurals so 'antibiotics' and 'antibiotic' match."""
+    """Fold plurals and regular inflections so 'reviewed' matches 'review'.
+
+    Deliberately light: '-s', '-ed' and '-ing' are removed, then a trailing 'e', so
+    'dose', 'dosed' and 'dosing' all become 'dos'. Short words and '-eed' words ('need',
+    'bleed') are left alone, and so is anything containing a digit.
+    """
+    if any(ch.isdigit() for ch in token):
+        return token
     if len(token) > 3 and token.endswith("s") and not token.endswith(_NO_STRIP_SUFFIXES):
-        return token[:-1]
+        token = token[:-1]
+    if len(token) > 4 and token.endswith("ed") and not token.endswith("eed"):
+        token = _undouble(token[:-2])
+    elif len(token) > 5 and token.endswith("ing"):
+        token = _undouble(token[:-3])
+    if len(token) > 3 and token.endswith("e") and not token.endswith("ee"):
+        token = token[:-1]
     return token
+
+
+def _undouble(stem: str) -> str:
+    """'stopped' -> 'stopp' -> 'stop'. Doubled l, s and d are kept ('fall', 'press', 'add')."""
+    return stem[:-1] if _DOUBLED_FINAL.search(stem) else stem
 
 
 def tokenize(text: str, *, keep_stopwords: bool = False) -> list[str]:
@@ -71,10 +92,27 @@ def tokenize(text: str, *, keep_stopwords: bool = False) -> list[str]:
     return [_normalize(t) for t in tokens]
 
 
+# Clinical synonyms and word forms the lexical retriever cannot fold on its own, appended
+# at query time like abbreviations. Curated and one-directional: each entry maps a word a
+# clinician might type onto the word guidelines use. Dense retrieval is the general fix for
+# paraphrase; this list only covers vocabulary common enough to be worth spelling out.
+SYNONYMS: dict[str, str] = {
+    "pressor": "vasopressor",
+    "pressors": "vasopressors",
+    "child": "children",
+    "paediatric": "children",
+    "pediatric": "children",
+    "pregnant": "pregnancy",
+    "renal": "kidney",
+}
+
+_EXPANSIONS: dict[str, str] = {**SYNONYMS, **ABBREVIATIONS}
+
+
 def expand_query(query: str) -> str:
-    """Append the long form of any known clinical abbreviation found in the query."""
+    """Append the long form of known clinical abbreviations and synonyms in the query."""
     additions = [
-        ABBREVIATIONS[tok] for tok in _TOKEN_RE.findall(query.lower()) if tok in ABBREVIATIONS
+        _EXPANSIONS[tok] for tok in _TOKEN_RE.findall(query.lower()) if tok in _EXPANSIONS
     ]
     return f"{query} {' '.join(additions)}" if additions else query
 
@@ -93,8 +131,8 @@ QUERY_FILLER = frozenset(
 
 
 def abbreviations_in(query: str) -> set[str]:
-    """Normalized abbreviation tokens in the query that ``expand_query`` spelled out."""
-    return {_normalize(t) for t in _TOKEN_RE.findall(query.lower()) if t in ABBREVIATIONS}
+    """Normalized abbreviation and synonym tokens in the query that ``expand_query`` spelled out."""
+    return {_normalize(t) for t in _TOKEN_RE.findall(query.lower()) if t in _EXPANSIONS}
 
 
 def query_terms(query: str) -> list[str]:
@@ -105,6 +143,20 @@ def query_terms(query: str) -> list[str]:
         if term not in filler:
             seen.setdefault(term, None)
     return list(seen)
+
+
+def surface_forms(query: str) -> dict[str, str]:
+    """Map each normalized query term back to the word as written ('diabet' -> 'diabetes')."""
+    forms: dict[str, str] = {}
+    for word in _TOKEN_RE.findall(expand_query(query).lower()):
+        forms.setdefault(_normalize(word), word)
+    return forms
+
+
+def label_terms(terms: list[str], query: str) -> str:
+    """Comma-separated terms as the user wrote them, for messages shown to people."""
+    forms = surface_forms(query)
+    return ", ".join(forms.get(term, term) for term in terms)
 
 
 def split_sentences(text: str) -> list[str]:

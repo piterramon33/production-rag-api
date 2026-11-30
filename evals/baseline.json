@@ -1,7 +1,7 @@
 {
-  "updated": "2026-11-29T12:24:52+00:00",
+  "updated": "2026-11-30T15:23:28+00:00",
   "generator": "extractive",
-  "pass_rate": 0.88,
+  "pass_rate": 0.9677,
   "passed_cases": [
     "abstain-malaria-pregnancy",
     "abstain-statin-dose",
@@ -9,6 +9,13 @@
     "cohort-antibiotic-delay",
     "filter-recent-only",
     "filter-research-only",
+    "hard-abstain-paediatric-sepsis",
+    "hard-paraphrase-pressor",
+    "heldout-exclusion-adult-still-answered",
+    "heldout-exclusion-child-fluids",
+    "heldout-exclusion-pregnant",
+    "heldout-inflection-kidney-checked",
+    "heldout-synonym-renal",
     "htn-ace-arb-combination",
     "htn-combination-trial",
     "htn-creatinine-monitoring",
@@ -24,6 +31,7 @@
     "sepsis-vasopressor-first-line",
     "t2d-ckd-drug-class",
     "t2d-first-line",
-    "t2d-hba1c-target"
+    "t2d-hba1c-target",
+    "t2d-review-interval"
   ]
 }

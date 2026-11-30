@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "medrag"
-version = "0.2.0"
+version = "0.2.1"
 description = "Production RAG API: a cached, traced, rate-limited medical question-answering service with streaming answers, CI evaluation and a cost and latency dashboard."
 readme = "README.md"
 license = { text = "MIT" }

@@ -42,7 +42,7 @@ def test_top_result_is_on_topic(index: CorpusIndex):
     assert top.chunk.section == "Vasopressors"
     assert 0.0 < top.lexical_relevance <= 1.0
     # The passage says "first-line vasopressor" but not "septic shock": partial coverage.
-    assert set(top.matched_terms) == {"vasopressor", "first", "line"}
+    assert set(top.matched_terms) == {"vasopressor", "first", "lin"}  # normalized forms
     assert 0.5 < top.query_coverage < 1.0
     assert retriever.document_mentions(top.document.doc_id, "septic")
 
