@@ -132,9 +132,12 @@ the same answers.
 
 - **No live Claude calls.** The Claude path is tested against fakes that mimic the SDK's
   stream; the numbers above are simulated. Real latency depends on the model and effort.
-- **Docker and Cloud Run were not run on this machine** (no Docker daemon). The
-  `docker` job in CI builds the image, starts it with Redis and repeats the health, cache
-  and load checks; the Cloud Run workflow has not been executed against a project.
+- **Cloud Run has not been deployed to.** The workflow and service definition exist but have
+  not been run against a Google Cloud project. The Docker image itself is verified in CI:
+  the `docker` job builds it, starts it with Redis, checks that `/health` reports
+  `"store": "redis"`, that a repeated question goes from `X-Cache: MISS` to `HIT`, and runs
+  the load test. On the first run, 200 requests against the container on a GitHub runner
+  (offline mode) gave 0 errors, p95 32.5 ms and a 90.5% cache hit rate.
 - **Langfuse** export was checked for API compatibility with the installed SDK (5.2.0)
   but not against a Langfuse server.
 
