@@ -352,9 +352,18 @@ probability.
   across a boundary.
 - **A timed-out model call is abandoned, not cancelled.** Its thread runs until the SDK's
   own timeout, so tokens already generated are still billed.
-- **Lexical retrieval misses paraphrase.** A curated synonym list covers a few words
-  ("pressor"), but "controlled" for "at target" still fails. Enable dense retrieval to
-  narrow that gap; the `fastembed` adapter itself is not covered by tests.
+- **The extractive fallback misses paraphrase.** A curated synonym list covers a few words
+  ("pressor"), but "controlled" for "at target" still fails. Dense retrieval does not fix
+  it: the right passage is already retrieved, and it is the lexical sentence selector that
+  misses. Measured with bge-small, the eval scores 30/32 lexical and 29/32 dense.
+- **Dense retrieval weakens abstention.** With an embedder on, a passage counts as evidence
+  when its cosine similarity reaches 0.6. On the bundled corpus nearly every medical
+  question clears that, unanswerable ones included: "septic shock in pregnant women" scores
+  0.74, the same as an answerable question (0.737). With bge-small no threshold separates
+  them. Out-of-scope questions then get answered from a source that only shares the setting
+  (the adult hypertension guideline answers for children). Abstention accuracy drops from
+  100% to 83%, so leave `MEDRAG_EMBEDDER=none` until that gate is fixed. The `fastembed`
+  adapter itself is not covered by tests.
 - **Scope exclusions are read from two phrasings only**: "does not cover" and "does not
   apply to". Other wording, such as "excludes" or a study's "patients over 80 were
   excluded", is not treated as a scope limit, because the same words also state content
