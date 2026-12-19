@@ -178,14 +178,16 @@ the same answers.
 
 ## What I would do next
 
-1. Fix the dense-retrieval evidence gate before turning it on. I expected dense retrieval to
-   fix the two remaining failures, and measured it with bge-small instead of assuming. It
-   fixed neither, because both already retrieve the right passage and miss in the lexical
-   sentence selector. It also cost one case (30/32 → 29/32) and dropped abstention from
-   100% to 83%. Any similarity of 0.6 or more counts as evidence. On this corpus
-   unanswerable questions score as high as answerable ones, 0.74 against 0.737. So
-   "septic shock in pregnant women" was answered from a cohort study that covers a third
-   of the question. Similarity should rank passages, not vouch for them on its own.
+1. Make the extractive sentence selector handle paraphrase, which is where the two remaining
+   failures are. I expected dense retrieval to fix them, and measured it with bge-small
+   instead of assuming. It fixed neither, because both already retrieve the right passage.
+   It also cost one case (30/32 → 29/32) and dropped abstention from 100% to 83%, because
+   any similarity of 0.6 or more counted as evidence. On this corpus unanswerable questions
+   score as high as answerable ones, 0.74 against 0.737, so "septic shock in pregnant
+   women" was answered from a cohort study that covers a third of the question. Similarity
+   now ranks passages but does not vouch for them on its own, which brings dense mode back
+   to 30/32 and 100%. It matches lexical mode here and does not beat it, so it stays off
+   by default.
 2. Run the eval set against Claude on a schedule (it costs tokens, so not on every push)
    and track that pass rate alongside the offline one.
 3. Coalesce across replicas with a short Redis lock, if traffic ever needs more than one.

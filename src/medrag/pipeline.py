@@ -29,7 +29,7 @@ NO_EVIDENCE = (
 
 # Bump when retrieval or answer selection changes, so answers cached by an older version
 # are not served after a deploy. The index fingerprint only tracks the documents.
-ANSWER_LOGIC_VERSION = "2"
+ANSWER_LOGIC_VERSION = "3"
 
 
 def index_fingerprint(index: CorpusIndex) -> str:
@@ -57,7 +57,7 @@ class MedicalRAG:
         embedding_cache: Path | None = None,
         top_k: int = 6,
         min_query_coverage: float = 0.35,
-        min_dense_similarity: float = 0.6,
+        min_dense_similarity: float | None = None,
         fallback_to_extractive: bool = True,
         current_year: int | None = None,
     ) -> None:
@@ -93,9 +93,18 @@ class MedicalRAG:
         return "|".join(parts)
 
     def _has_evidence(self, retrieved: list[RetrievedChunk]) -> bool:
+        """Whether any passage covers enough of the question's terms to answer from.
+
+        Dense similarity ranks passages but does not vouch for them on its own: measured
+        with bge-small on the bundled corpus, an unanswerable question ("septic shock in
+        pregnant women", 0.74) scores as high as an answerable one (0.737), so no
+        threshold separates them. Pass ``min_dense_similarity`` only for a model whose
+        scores you have checked do separate them.
+        """
+        floor = self.min_dense_similarity
         return any(
             item.query_coverage >= self.min_query_coverage
-            or (item.dense_similarity or 0.0) >= self.min_dense_similarity
+            or (floor is not None and (item.dense_similarity or 0.0) >= floor)
             for item in retrieved
         )
 
