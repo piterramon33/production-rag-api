@@ -93,6 +93,30 @@ pregnancy. The guideline does not cover children, which are covered by a separat
     assert "does not include beta blockers" in answer.text()
 
 
+class FlatEmbedder:
+    """Every text gets the same vector, so every passage is a perfect semantic match."""
+
+    name = "flat-test-embedder"
+
+    def embed_passages(self, texts):
+        return [[1.0, 1.0] for _ in texts]
+
+    def embed_query(self, text):
+        return [1.0, 1.0]
+
+
+def test_dense_similarity_ranks_but_does_not_vouch_on_its_own(index: CorpusIndex):
+    # The adult guideline shares "hypertension" and "treat", 28% of the question's weight.
+    question = "How should hypertension be treated in children?"
+    answer = MedicalRAG(index, embedder=FlatEmbedder()).ask(question)
+    assert answer.retrieved and answer.retrieved[0].dense_similarity > 0.99
+    assert answer.abstained and not answer.citations
+
+    # Opting in to a similarity floor restores the old behaviour, which answers it.
+    trusting = MedicalRAG(index, embedder=FlatEmbedder(), min_dense_similarity=0.6)
+    assert not trusting.ask(question).abstained
+
+
 def test_a_source_that_excludes_the_population_does_not_answer_for_it(tmp_path: Path):
     answer = MedicalRAG(_corpus(tmp_path, t2d=T2D)).ask(
         "Which drug is first-line for children with type 2 diabetes?"

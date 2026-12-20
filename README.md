@@ -352,9 +352,17 @@ probability.
   across a boundary.
 - **A timed-out model call is abandoned, not cancelled.** Its thread runs until the SDK's
   own timeout, so tokens already generated are still billed.
-- **Lexical retrieval misses paraphrase.** A curated synonym list covers a few words
-  ("pressor"), but "controlled" for "at target" still fails. Enable dense retrieval to
-  narrow that gap; the `fastembed` adapter itself is not covered by tests.
+- **The extractive fallback misses paraphrase.** A curated synonym list covers a few words
+  ("pressor"), but "controlled" for "at target" still fails. Dense retrieval does not fix
+  it: the right passage is already retrieved, and it is the lexical sentence selector that
+  misses. Measured with bge-small, the eval scores 30/32 with and without it.
+- **Dense retrieval ranks passages but does not count as evidence.** At least one passage
+  must still share enough of the question's terms, so a question worded entirely
+  differently from the source gets an abstention even with an embedder on. This is
+  deliberate. With bge-small, "septic shock in pregnant women", which the corpus cannot
+  answer, scores 0.74, the same as an answerable question (0.737), so no threshold
+  separates them. `MedicalRAG(min_dense_similarity=...)` lets similarity count for a model
+  whose scores you have checked. The `fastembed` adapter itself is not covered by tests.
 - **Scope exclusions are read from two phrasings only**: "does not cover" and "does not
   apply to". Other wording, such as "excludes" or a study's "patients over 80 were
   excluded", is not treated as a scope limit, because the same words also state content
