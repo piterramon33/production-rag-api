@@ -177,5 +177,13 @@ def split_sentences(text: str) -> list[str]:
     return sentences
 
 
+def passage_sentences(text: str) -> list[str]:
+    """Sentences of an indexed passage, treating each bullet line as its own sentence."""
+    sentences: list[str] = []
+    for line in text.splitlines():
+        sentences.extend(split_sentences(line.removeprefix("- ")))
+    return sentences
+
+
 def word_count(text: str) -> int:
     return len(text.split())

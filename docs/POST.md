@@ -29,7 +29,7 @@ does not become an hour of excerpt-only answers.
 scores, the exact prompt, token counts, cost, and per-stage timings. The dashboard opens
 any recent answer to that level; Langfuse gets a copy when configured.
 
-**Evaluation on every change.** 32 questions with known expectations: cite this source,
+**Evaluation on every change.** 40 questions with known expectations: cite this source,
 contain this dose, or abstain because the library does not cover it. A case passes only if
 its citations point at retrieved passages and every quote appears there verbatim. CI fails
 the build when the pass rate drops below 85% or below the committed baseline, and the
@@ -56,14 +56,16 @@ questions drawn from a pool of 20 distinct ones.
 
 ### Quality (CI gate)
 
-| Metric | Value |
-|---|---|
-| | First version | Now |
+| Metric | First version | Now |
 |---|---|---|
-| Eval pass rate | 88% (22 of 25) | **94%** (30 of 32) |
+| Eval pass rate | 88% (22 of 25) | **90%** (36 of 40) |
 | Groundedness (quotes verbatim in the cited passage) | 100% | 100% |
 | Expected source retrieved | 100% | 100% |
-| Abstained when it should | 75% (3 of 4) | 100% (6 of 6) |
+| Abstained when it should | 75% (3 of 4) | 86% (6 of 7) |
+
+The set grew from 25 to 40 cases, so the two columns are not the same test. The 32 cases
+before the latest round all pass. The four failures are new cases written to test that
+round, and are covered below.
 
 The first version failed three cases. Each had a different cause:
 
@@ -100,9 +102,25 @@ reworded questions outside the set:
   diabetes guideline uses, and BM25 lets one rare word outweigh "sepsis".
 
 That regression went into the set as a held-out case, next to six written after the fixes
-and not used to tune them. Five of the seven pass. The other failure is a real paraphrase:
-"once it is controlled" for the guideline's "at target". Both stay, and the gate keeps
-everything else from getting worse.
+and not used to tune them. Five of the seven passed. I called the other failure a real
+paraphrase, "once it is controlled" for the guideline's "at target", and expected dense
+retrieval to fix both. It fixed neither (see below).
+
+Tracing them showed one cause. In each question the rarest word appears once in the
+library, in another sense: "controlled" only in "controlled trial", "recognised" only in
+"how to recognise and treat" hypoglycaemia. BM25 gives a rare word the most weight, so that
+one off-sense match picked the passage, and the right one fell under the bar. Now a term
+counts only if the library uses it together with another term of the question, nearby or
+under the same heading or title. A term that titles a document always counts. Both cases
+pass, and of 59 answers only those two questions' changed.
+
+The rule was written for those two, so I wrote eight new cases before running it. Four
+pass, the same four as before the rule: it fixed what it targeted and did nothing for new
+questions, good or bad. Two of the failures show its limit. Add "hypertension" to the
+controlled question, or "and treated" to the recognised one, and the stray word sits next
+to another question term, so it counts again. The third, "How is malaria recognised?", is
+answered from the hypoglycaemia sentence, which no rule about co-occurrence can catch when
+"recognise" is the only word the library knows.
 
 ### Offline mode (no model), 400 requests
 
@@ -178,10 +196,11 @@ the same answers.
 
 ## What I would do next
 
-1. Make the extractive sentence selector handle paraphrase, which is where the two remaining
-   failures are. I expected dense retrieval to fix them, and measured it with bge-small
-   instead of assuming. It fixed neither, because both already retrieve the right passage.
-   It also cost one case (30/32 → 29/32) and dropped abstention from 100% to 83%, because
+1. Handle paraphrase without a model, or accept that the offline mode will not. The
+   remaining failures need meaning, not more rules about where words appear. I expected
+   dense retrieval to fix the two cases above, and measured it with bge-small instead of
+   assuming. It fixed neither: both already retrieved the right passage and lost it to the
+   stray word afterwards. It also cost one case (30/32 → 29/32) and dropped abstention from 100% to 83%, because
    any similarity of 0.6 or more counted as evidence. On this corpus unanswerable questions
    score as high as answerable ones, 0.74 against 0.737, so "septic shock in pregnant
    women" was answered from a cohort study that covers a third of the question. Similarity

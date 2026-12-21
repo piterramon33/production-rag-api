@@ -25,7 +25,7 @@ from typing import Any, Protocol
 from .confidence import document_quality
 from .events import PipelineObserver
 from .models import DraftStatement, GenerationResult, RetrievedChunk, Usage
-from .text import query_terms, split_sentences, tokenize, word_count
+from .text import passage_sentences, query_terms, tokenize, word_count
 
 try:  # Optional dependency: only the Claude generator needs it.
     import anthropic
@@ -89,13 +89,6 @@ class Generator(Protocol):
     ) -> GenerationResult: ...
 
 
-def _chunk_sentences(text: str) -> list[str]:
-    sentences: list[str] = []
-    for line in text.splitlines():
-        sentences.extend(split_sentences(line.removeprefix("- ")))
-    return sentences
-
-
 class ExtractiveGenerator:
     """Select the sentences that best match the question and quote them verbatim.
 
@@ -148,8 +141,10 @@ class ExtractiveGenerator:
             # repeat them: "Review treatment 3 months after any change" is about type 2
             # diabetes because the guideline is.
             context = set(tokenize(item.document.title)) & weights.keys()
-            for position, sentence in enumerate(_chunk_sentences(item.chunk.text)):
-                tokens = set(tokenize(sentence))
+            for position, sentence in enumerate(passage_sentences(item.chunk.text)):
+                # Only terms the retriever counted for this passage: a word it found used
+                # in another sense must not lift the sentence that happens to contain it.
+                tokens = set(tokenize(sentence)) & set(item.matched_terms)
                 score = sum(w for term, w in weights.items() if term in tokens) / total
                 if score < self.min_sentence_match or word_count(sentence) < 5:
                     continue

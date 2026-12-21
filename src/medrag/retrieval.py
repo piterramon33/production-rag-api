@@ -15,7 +15,7 @@ from pathlib import Path
 from .embeddings import Embedder
 from .index import CorpusIndex
 from .models import DocType, RetrievedChunk
-from .text import abbreviations_in, query_terms, split_sentences, tokenize
+from .text import abbreviations_in, passage_sentences, query_terms, split_sentences, tokenize
 
 
 # Statements of scope: "It does not cover children or pregnancy", "This protocol does not
@@ -169,13 +169,22 @@ class HybridRetriever:
         self.index = index
         self.rrf_k = rrf_k
         self._token_sets: list[frozenset[str]] = []
+        self._headings: list[frozenset[str]] = []
+        self._title_terms: set[str] = set()
+        self._sentences: list[list[frozenset[str]]] = []
         token_lists: list[list[str]] = []
         document_terms: dict[str, set[str]] = defaultdict(set)
         for chunk in index.chunks:
             document = index.documents[chunk.doc_id]
-            tokens = tokenize(chunk.text)
-            tokens += tokenize(chunk.section or "") + tokenize(document.title)
+            title = tokenize(document.title)
+            self._title_terms.update(title)
+            heading = tokenize(chunk.section or "") + title
+            tokens = tokenize(chunk.text) + heading
             token_lists.append(tokens)
+            self._headings.append(frozenset(heading))
+            self._sentences.append(
+                [frozenset(tokenize(sentence)) for sentence in passage_sentences(chunk.text)]
+            )
             self._token_sets.append(frozenset(tokens))
             document_terms[chunk.doc_id].update(tokens)
         self._excluded = _scope_exclusions(index)
@@ -214,6 +223,41 @@ class HybridRetriever:
             )
         return weights
 
+    def stray_terms(self, weights: Iterable[str]) -> frozenset[str]:
+        """Question terms the library only uses when talking about something else.
+
+        "How is sepsis recognised?" shares "recognise" with one sentence, about treating
+        hypoglycaemia. A rare word carries the most weight, so that single off-topic match
+        would decide which passage answers. A term counts only if, somewhere in the
+        library, it is used together with another term of the question: in the same or an
+        adjacent sentence, the section heading or the document title. A term that titles a
+        document always counts, because the library is about it. If no term passes, the
+        question has no better reading and every term counts.
+        """
+        known = {term for term in weights if self._document_frequency.get(term)}
+        stray = {
+            term
+            for term in known
+            if len(known) > 1
+            and term not in self._title_terms
+            and not any(
+                self._used_with(position, term, known - {term})
+                for position, _ in self.bm25.postings.get(term, ())
+            )
+        }
+        return frozenset() if stray == known else frozenset(stray)
+
+    def _used_with(self, position: int, term: str, others: set[str]) -> bool:
+        heading = self._headings[position]
+        if term in heading:
+            return bool(others & self._token_sets[position])
+        sentences = self._sentences[position]
+        return any(
+            others & heading.union(*sentences[max(0, n - 1) : n + 2])
+            for n, sentence in enumerate(sentences)
+            if term in sentence
+        )
+
     def document_mentions(self, doc_id: str, term: str) -> bool:
         """Whether a document discusses a (normalized) term, beyond saying it excludes it."""
         return term in self._document_terms.get(doc_id, ()) and not self.excludes(doc_id, term)
@@ -251,6 +295,8 @@ class HybridRetriever:
         if not self.index.chunks or not weights:
             return []
         allowed = self._allowed(set(doc_types) if doc_types else None, min_year)
+        # Stray terms still count against coverage, like words the library never uses.
+        stray = self.stray_terms(weights)
         total_weight = sum(weights.values()) or 1.0
         max_lexical = self.bm25.max_score(weights) or 1.0
 
@@ -279,7 +325,11 @@ class HybridRetriever:
             if per_document[chunk.doc_id] >= max_per_document:
                 continue
             per_document[chunk.doc_id] += 1
-            matched = [term for term in weights if term in self._token_sets[position]]
+            matched = [
+                term
+                for term in weights
+                if term in self._token_sets[position] and term not in stray
+            ]
             results.append(
                 RetrievedChunk(
                     chunk=chunk,
