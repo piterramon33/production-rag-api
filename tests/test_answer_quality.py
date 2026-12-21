@@ -144,3 +144,29 @@ Metformin is the first-line drug for children with type 2 diabetes aged 10 years
     assert not answer.abstained
     assert {c.doc_id for c in answer.citations} == {"paeds"}
     assert any("does not cover children" in w for w in answer.warnings)
+
+
+def _stray(index: CorpusIndex, question: str) -> set[str]:
+    retriever = HybridRetriever(index)
+    return set(retriever.stray_terms(retriever.term_weights(question)))
+
+
+def test_a_word_used_only_about_something_else_does_not_pick_the_passage(index: CorpusIndex):
+    # "recognise" appears once, about hypoglycaemia; "controlled" once, in "controlled trial".
+    assert _stray(index, "How is sepsis recognised?") == {"recognis"}
+    question = "How often should blood pressure be reviewed once it is controlled?"
+    assert _stray(index, question) == {"controll"}
+    answer = MedicalRAG(index).ask(question)
+    assert "once a year" in answer.text() and "trial" not in answer.text()
+    # The word is still reported, so the reader knows the source does not use it.
+    assert any("controlled" in warning for warning in answer.warnings)
+
+
+def test_a_rare_word_that_is_the_subject_keeps_its_weight(index: CorpusIndex):
+    assert not _stray(index, "Which vasopressor is first-line in septic shock?")
+    assert "metformin" not in _stray(index, "Is metformin used in type 2 diabetes?")
+    assert "ambulatory" not in _stray(index, "When is ambulatory blood pressure used?")
+
+
+def test_terms_never_used_together_all_count_when_none_titles_a_document(index: CorpusIndex):
+    assert not _stray(index, "Do sulfonylureas change lactate?")
