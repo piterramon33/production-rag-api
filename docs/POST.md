@@ -29,7 +29,7 @@ does not become an hour of excerpt-only answers.
 scores, the exact prompt, token counts, cost, and per-stage timings. The dashboard opens
 any recent answer to that level; Langfuse gets a copy when configured.
 
-**Evaluation on every change.** 40 questions with known expectations: cite this source,
+**Evaluation on every change.** 45 questions with known expectations: cite this source,
 contain this dose, or abstain because the library does not cover it. A case passes only if
 its citations point at retrieved passages and every quote appears there verbatim. CI fails
 the build when the pass rate drops below 85% or below the committed baseline, and the
@@ -58,14 +58,13 @@ questions drawn from a pool of 20 distinct ones.
 
 | Metric | First version | Now |
 |---|---|---|
-| Eval pass rate | 88% (22 of 25) | **90%** (36 of 40) |
+| Eval pass rate | 88% (22 of 25) | **93%** (42 of 45) |
 | Groundedness (quotes verbatim in the cited passage) | 100% | 100% |
 | Expected source retrieved | 100% | 100% |
-| Abstained when it should | 75% (3 of 4) | 86% (6 of 7) |
+| Abstained when it should | 75% (3 of 4) | 100% (10 of 10) |
 
-The set grew from 25 to 40 cases, so the two columns are not the same test. The 32 cases
-before the latest round all pass. The four failures are new cases written to test that
-round, and are covered below.
+The set grew from 25 to 45 cases, so the two columns are not the same test. The three
+failures are cases written to test the stray-word rule, and are covered below.
 
 The first version failed three cases. Each had a different cause:
 
@@ -118,9 +117,18 @@ The rule was written for those two, so I wrote eight new cases before running it
 pass, the same four as before the rule: it fixed what it targeted and did nothing for new
 questions, good or bad. Two of the failures show its limit. Add "hypertension" to the
 controlled question, or "and treated" to the recognised one, and the stray word sits next
-to another question term, so it counts again. The third, "How is malaria recognised?", is
+to another question term, so it counts again. The third, "How is malaria recognised?", was
 answered from the hypoglycaemia sentence, which no rule about co-occurrence can catch when
 "recognise" is the only word the library knows.
+
+What does catch it is asking what the shared words are about. "malaria" appears nowhere,
+and "recognise" names no document or section, so nothing in the library is about any part
+of the question. The pipeline now abstains in that case and says which words it only uses
+in passing. A word that heads a section, like "septic shock", keeps the rule out of the
+way, so an unknown word next to a real topic still gets an answer. I wrote five new cases
+before running it. All pass; three did before. Of 64 answers, three changed, all to
+correct abstentions: malaria, "How is tuberculosis recognised?" and "Do sulfonylureas cause
+weight gain?", which had all been answered with the same hypoglycaemia sentence.
 
 ### Offline mode (no model), 400 requests
 

@@ -29,7 +29,7 @@ NO_EVIDENCE = (
 
 # Bump when retrieval or answer selection changes, so answers cached by an older version
 # are not served after a deploy. The index fingerprint only tracks the documents.
-ANSWER_LOGIC_VERSION = "4"
+ANSWER_LOGIC_VERSION = "5"
 
 
 def index_fingerprint(index: CorpusIndex) -> str:
@@ -157,7 +157,8 @@ class MedicalRAG:
             f"{title} states that it does not cover {label_terms(terms, question).replace(', ', ' or ')}."
             for title, terms in excluded.items()
         ]
-        answerable = self._has_evidence(retrieved)
+        incidental = self.retriever.only_incidental_overlap(weights)
+        answerable = self._has_evidence(retrieved) and not incidental
         if observer is not None:
             # The trace and the stream show the same passages the answer will carry: the
             # usable ones, or on abstention every passage considered, excluded ones included.
@@ -170,6 +171,12 @@ class MedicalRAG:
             reason = "No indexed passage covers enough of the question."
             if missing:
                 reason += f" Not found in the library: {label_terms(missing, question)}."
+            if incidental:
+                shared = [term for term in weights if term not in missing]
+                reason += (
+                    f" The library uses {label_terms(shared, question)} only in passing,"
+                    " never as the subject of a document or section."
+                )
             explanation = NO_EVIDENCE
             if scope_notes:
                 reason += " " + " ".join(scope_notes)

@@ -4,7 +4,8 @@
 # Cases marked "hard" probe known weak spots; they are kept even when they fail.
 # Cases marked "held-out" were written after the scope, inflection and synonym fixes and were
 # not used to tune them. Cases marked "held-out-2" were written before the stray-word rule was
-# run, to check that it generalizes.
+# run, to check that it generalizes. Cases marked "held-out-3" were written before the
+# incidental-overlap rule was run.
 {"id": "sepsis-vasopressor-first-line", "question": "Which vasopressor is first-line in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"]}
 {"id": "sepsis-map-target", "question": "What mean arterial pressure should be targeted when a vasopressor is started?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["65 mmHg"]}
 {"id": "sepsis-antibiotic-timing", "question": "How quickly should antibiotics be given in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["within 1 hour"]}
@@ -42,6 +43,11 @@
 {"id": "heldout2-hypertension-controlled", "question": "How often should hypertension be reviewed once it is controlled?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["once a year"], "note": "held-out-2"}
 {"id": "heldout2-sepsis-recognised-infection", "question": "How is sepsis recognised in a patient with a new infection?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["organ dysfunction"], "note": "held-out-2"}
 {"id": "heldout2-ambulatory-true-rare-word", "question": "When is ambulatory monitoring used for high blood pressure?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["ambulatory"], "note": "held-out-2: a rare word that really is the subject must keep its weight"}
-{"id": "heldout2-malaria-recognised", "question": "How is malaria recognised?", "expect_abstain": true, "note": "held-out-2"}
+{"id": "heldout2-malaria-recognised", "question": "How is malaria recognised?", "expect_abstain": true, "note": "hard, no longer held-out: the incidental-overlap rule was written to fix it"}
 {"id": "heldout2-diabetes-controlled", "question": "How is type 2 diabetes controlled?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["7%"], "note": "held-out-2"}
 {"id": "heldout2-sepsis-recognised-and-treated", "question": "How should sepsis be recognised and treated?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["organ dysfunction"], "note": "held-out-2"}
+{"id": "heldout3-tuberculosis-recognised", "question": "How is tuberculosis recognised?", "expect_abstain": true, "note": "held-out-3"}
+{"id": "heldout3-sulfonylurea-weight-gain", "question": "Do sulfonylureas cause weight gain?", "expect_abstain": true, "note": "held-out-3"}
+{"id": "heldout3-lactate-in-malaria", "question": "How is lactate interpreted in malaria?", "expect_abstain": true, "note": "held-out-3"}
+{"id": "heldout3-vasopressor-hospitalised", "question": "Which vasopressor is first-line for a hospitalised adult in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"], "note": "held-out-3: an unknown word next to a topic word must not block the answer"}
+{"id": "heldout3-septic-shock-recognised", "question": "How is septic shock recognised?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["septic shock"], "note": "held-out-3"}

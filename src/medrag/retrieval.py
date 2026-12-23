@@ -171,6 +171,7 @@ class HybridRetriever:
         self._token_sets: list[frozenset[str]] = []
         self._headings: list[frozenset[str]] = []
         self._title_terms: set[str] = set()
+        self._topic_terms: set[str] = set()
         self._sentences: list[list[frozenset[str]]] = []
         token_lists: list[list[str]] = []
         document_terms: dict[str, set[str]] = defaultdict(set)
@@ -182,6 +183,7 @@ class HybridRetriever:
             tokens = tokenize(chunk.text) + heading
             token_lists.append(tokens)
             self._headings.append(frozenset(heading))
+            self._topic_terms.update(heading)
             self._sentences.append(
                 [frozenset(tokenize(sentence)) for sentence in passage_sentences(chunk.text)]
             )
@@ -246,6 +248,20 @@ class HybridRetriever:
             )
         }
         return frozenset() if stray == known else frozenset(stray)
+
+    def only_incidental_overlap(self, weights: Iterable[str]) -> bool:
+        """Whether the library shares only passing words with a question about something else.
+
+        "How is malaria recognised?" shares "recognise" with one diabetes sentence, and the
+        library never mentions malaria. Coverage alone did not catch it: that one shared word
+        was enough to answer. The tell is that no shared word names a document or a section,
+        so nothing in the library is about any part of the question, while part of it is
+        unknown.
+        """
+        terms = list(weights)
+        known = [term for term in terms if self._document_frequency.get(term)]
+        unknown = len(known) < len(terms)
+        return bool(known) and unknown and not any(t in self._topic_terms for t in known)
 
     def _used_with(self, position: int, term: str, others: set[str]) -> bool:
         heading = self._headings[position]
