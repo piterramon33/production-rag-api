@@ -196,3 +196,22 @@ def test_an_unknown_word_next_to_a_topic_word_does_not_block_the_answer(index: C
 def test_the_rule_needs_an_unknown_word(index: CorpusIndex):
     # Every word is in the library, so overlap is not the reason to abstain here.
     assert not _incidental(index, "Do sulfonylureas change lactate?")
+
+
+def test_a_sentence_stating_the_rest_of_the_question_beats_a_wrong_subject(index: CorpusIndex):
+    # "checked" is the rarest matched word, but only "Check serum creatinine..." uses it.
+    question = "How soon should blood pressure be checked at routine follow-up after changing treatment?"
+    answer = MedicalRAG(index).ask(question)
+    assert not answer.abstained
+    assert "within 4 weeks" in answer.text() and "creatinine" not in answer.text()
+
+
+def test_a_sentence_sharing_only_the_setting_still_stays_out(index: CorpusIndex):
+    text = MedicalRAG(index).ask("Which pressor should be started first for a patient in septic shock?").text()
+    assert "Norepinephrine is the first-line vasopressor" in text
+    assert "antibiotics" not in text and "cohort" not in text.lower()
+
+
+def test_the_rare_word_still_leads_when_it_is_the_subject(index: CorpusIndex):
+    text = MedicalRAG(index).ask("When should potassium be checked after starting an ACE inhibitor?").text()
+    assert "1 to 2 weeks" in text

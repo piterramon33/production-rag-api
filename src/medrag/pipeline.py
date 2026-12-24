@@ -29,7 +29,7 @@ NO_EVIDENCE = (
 
 # Bump when retrieval or answer selection changes, so answers cached by an older version
 # are not served after a deploy. The index fingerprint only tracks the documents.
-ANSWER_LOGIC_VERSION = "5"
+ANSWER_LOGIC_VERSION = "6"
 
 
 def index_fingerprint(index: CorpusIndex) -> str:

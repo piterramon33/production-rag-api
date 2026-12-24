@@ -5,7 +5,8 @@
 # Cases marked "held-out" were written after the scope, inflection and synonym fixes and were
 # not used to tune them. Cases marked "held-out-2" were written before the stray-word rule was
 # run, to check that it generalizes. Cases marked "held-out-3" were written before the
-# incidental-overlap rule was run.
+# incidental-overlap rule was run. Cases marked "held-out-4" were written before the
+# off-subject sentence rule was run.
 {"id": "sepsis-vasopressor-first-line", "question": "Which vasopressor is first-line in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"]}
 {"id": "sepsis-map-target", "question": "What mean arterial pressure should be targeted when a vasopressor is started?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["65 mmHg"]}
 {"id": "sepsis-antibiotic-timing", "question": "How quickly should antibiotics be given in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["within 1 hour"]}
@@ -38,7 +39,7 @@
 {"id": "heldout-exclusion-adult-still-answered", "question": "How much intravenous fluid should an adult with sepsis receive?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["30 mL/kg"], "note": "held-out: the scope exclusion must not block the population the protocol does cover"}
 {"id": "hard-paraphrase-bp-controlled", "question": "How often should blood pressure be reviewed once it is controlled?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["once a year"], "note": "hard, no longer held-out: the stray-word rule was written to fix it. 'controlled' appears only in the trial's 'controlled trial', so it no longer decides which passage answers"}
 {"id": "hard-rare-word-recognised", "question": "How is sepsis recognised?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["organ dysfunction"], "note": "hard, no longer held-out: the stray-word rule was written to fix it. 'recognise' appears only in a diabetes sentence about hypoglycaemia, so it no longer outweighs 'sepsis'"}
-{"id": "heldout2-routine-follow-up", "question": "How soon should blood pressure be checked at routine follow-up after changing treatment?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["4 weeks"], "note": "held-out-2"}
+{"id": "heldout2-routine-follow-up", "question": "How soon should blood pressure be checked at routine follow-up after changing treatment?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["4 weeks"], "note": "hard, no longer held-out: the off-subject sentence rule was written to fix it"}
 {"id": "heldout2-metformin-established", "question": "How often should kidney function be reviewed once metformin is established?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["once a year"], "note": "held-out-2"}
 {"id": "heldout2-hypertension-controlled", "question": "How often should hypertension be reviewed once it is controlled?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["once a year"], "note": "held-out-2"}
 {"id": "heldout2-sepsis-recognised-infection", "question": "How is sepsis recognised in a patient with a new infection?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["organ dysfunction"], "note": "held-out-2"}
@@ -51,3 +52,9 @@
 {"id": "heldout3-lactate-in-malaria", "question": "How is lactate interpreted in malaria?", "expect_abstain": true, "note": "held-out-3"}
 {"id": "heldout3-vasopressor-hospitalised", "question": "Which vasopressor is first-line for a hospitalised adult in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"], "note": "held-out-3: an unknown word next to a topic word must not block the answer"}
 {"id": "heldout3-septic-shock-recognised", "question": "How is septic shock recognised?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["septic shock"], "note": "held-out-3"}
+{"id": "heldout4-bp-checked-after-starting", "question": "When should blood pressure be checked again after starting drug treatment?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["4 weeks"], "note": "held-out-4"}
+{"id": "heldout4-bp-measured-at-follow-up", "question": "How soon should blood pressure be measured at follow-up after changing treatment?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["4 weeks"], "note": "held-out-4"}
+{"id": "heldout4-potassium-checked", "question": "When should potassium be checked after starting an ACE inhibitor?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["1 to 2 weeks"], "note": "held-out-4: the rare verb is the subject here and must still answer"}
+{"id": "heldout4-diabetes-treatment-checked", "question": "When should treatment be checked after a change in type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["3 months"], "note": "held-out-4"}
+{"id": "heldout4-lactate-checked-again", "question": "When should lactate be checked again in sepsis?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["Repeat the lactate"], "note": "held-out-4"}
+{"id": "heldout4-cholesterol-checked", "question": "How soon should cholesterol be checked after changing treatment?", "expect_abstain": true, "note": "held-out-4"}

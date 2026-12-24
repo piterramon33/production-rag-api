@@ -29,7 +29,7 @@ does not become an hour of excerpt-only answers.
 scores, the exact prompt, token counts, cost, and per-stage timings. The dashboard opens
 any recent answer to that level; Langfuse gets a copy when configured.
 
-**Evaluation on every change.** 45 questions with known expectations: cite this source,
+**Evaluation on every change.** 51 questions with known expectations: cite this source,
 contain this dose, or abstain because the library does not cover it. A case passes only if
 its citations point at retrieved passages and every quote appears there verbatim. CI fails
 the build when the pass rate drops below 85% or below the committed baseline, and the
@@ -58,13 +58,13 @@ questions drawn from a pool of 20 distinct ones.
 
 | Metric | First version | Now |
 |---|---|---|
-| Eval pass rate | 88% (22 of 25) | **93%** (42 of 45) |
+| Eval pass rate | 88% (22 of 25) | **92%** (47 of 51) |
 | Groundedness (quotes verbatim in the cited passage) | 100% | 100% |
 | Expected source retrieved | 100% | 100% |
-| Abstained when it should | 75% (3 of 4) | 100% (10 of 10) |
+| Abstained when it should | 75% (3 of 4) | 91% (10 of 11) |
 
-The set grew from 25 to 45 cases, so the two columns are not the same test. The three
-failures are cases written to test the stray-word rule, and are covered below.
+The set grew from 25 to 51 cases, so the two columns are not the same test. The four
+failures are cases written to test the last two rules, and are covered below.
 
 The first version failed three cases. Each had a different cause:
 
@@ -129,6 +129,20 @@ way, so an unknown word next to a real topic still gets an answer. I wrote five 
 before running it. All pass; three did before. Of 64 answers, three changed, all to
 correct abstentions: malaria, "How is tuberculosis recognised?" and "Do sulfonylureas cause
 weight gain?", which had all been answered with the same hypoglycaemia sentence.
+
+The last held-out-2 failure, "How soon should blood pressure be checked at routine
+follow-up after changing treatment?", abstained, and the cause was in sentence selection,
+not retrieval. The extractive generator takes the question's rarest matched word as its
+subject and drops sentences without it. Here that word is "checked", which only "Check serum
+creatinine and potassium..." uses, so "Reassess blood pressure within 4 weeks of starting or
+changing drug treatment" was dropped even though it shares more of the question. Now a
+sentence without the subject survives if it states every other matched term and outweighs
+every sentence that has the subject. My first version skipped the "every other term" part,
+and the answer diff showed it pulling two septic shock sentences into the pressor answer.
+With the condition, two of 70 answers changed, both for the better. Of six new cases written
+before the rule ran, four pass, one more than before. The other two fail for other reasons:
+a sentence score that ignores the document title, and "cholesterol checked" being answered
+because "treatment" heads a section.
 
 ### Offline mode (no model), 400 requests
 
