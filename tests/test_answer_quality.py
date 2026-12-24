@@ -170,3 +170,29 @@ def test_a_rare_word_that_is_the_subject_keeps_its_weight(index: CorpusIndex):
 
 def test_terms_never_used_together_all_count_when_none_titles_a_document(index: CorpusIndex):
     assert not _stray(index, "Do sulfonylureas change lactate?")
+
+
+def _incidental(index: CorpusIndex, question: str) -> bool:
+    retriever = HybridRetriever(index)
+    return retriever.only_incidental_overlap(retriever.term_weights(question))
+
+
+def test_a_question_sharing_only_passing_words_abstains(index: CorpusIndex):
+    # The library never mentions malaria and uses "recognise" once, about hypoglycaemia.
+    assert _incidental(index, "How is malaria recognised?")
+    answer = MedicalRAG(index).ask("How is malaria recognised?")
+    assert answer.abstained
+    reason = " ".join(answer.confidence.rationale)
+    assert "malaria" in reason and "recognised" in reason and "in passing" in reason
+
+
+def test_an_unknown_word_next_to_a_topic_word_does_not_block_the_answer(index: CorpusIndex):
+    question = "Which vasopressor is first-line for a hospitalised adult in septic shock?"
+    assert not _incidental(index, question)
+    assert not MedicalRAG(index).ask(question).abstained
+    assert not _incidental(index, "How is septic shock recognised?")
+
+
+def test_the_rule_needs_an_unknown_word(index: CorpusIndex):
+    # Every word is in the library, so overlap is not the reason to abstain here.
+    assert not _incidental(index, "Do sulfonylureas change lactate?")

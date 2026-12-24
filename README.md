@@ -22,7 +22,7 @@ answer carries a confidence score you can inspect.
 | Streaming API | `POST /query/stream` sends the answer as server-sent events while it is written | `api.py` |
 | Caching | Repeated questions are served from Redis; query and passage embeddings are embedded once | `cache.py`, `store.py` |
 | Tracing | Every answer leaves a trace: retrieved passages, prompt, tokens, cost, timings | `tracing.py`, `service.py` |
-| Evaluation in CI | 40 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
+| Evaluation in CI | 45 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
 | Rate limits | Per-client requests per minute, shared across instances | `ratelimit.py` |
 | Timeouts | A hard deadline per model attempt, and a whole-request backstop | `generation.py`, `api.py` |
 | Fallback | Primary model, then a fallback model, then verbatim excerpts; a circuit breaker skips a model that keeps failing | `generation.py`, `pipeline.py` |
@@ -162,7 +162,7 @@ reported as *unpriced*, never as free.
 
 ## Evaluation in CI
 
-`evals/eval_set.jsonl` holds 40 cases for the bundled corpus. Each states what a correct
+`evals/eval_set.jsonl` holds 45 cases for the bundled corpus. Each states what a correct
 answer must do: cite a given source, contain given terms, or abstain because the library
 does not cover the question. A case passes only if all of that holds **and** the answer is
 grounded: every citation points at a retrieved passage and every quote appears in it verbatim.
@@ -172,14 +172,13 @@ medrag eval --corpus data/sample_corpus --baseline evals/baseline.json --min-pas
 ```
 
 ```text
-Evaluation: 36/40 cases passed (90%), generator extractive
+Evaluation: 42/45 cases passed (93%), generator extractive
   retrieval_hit_rate     100%
   answerable_pass_rate   91%
-  abstention_accuracy    86%
+  abstention_accuracy    100%
   groundedness           100%
   FAIL heldout2-routine-follow-up: abstained on an answerable question
   FAIL heldout2-hypertension-controlled: did not cite any of: hypertension-adults-guideline; answer is missing: once a year
-  FAIL heldout2-malaria-recognised: answered a question the library does not cover (expected abstention)
   FAIL heldout2-sepsis-recognised-and-treated: did not cite any of: sepsis-initial-management-protocol; answer is missing: organ dysfunction
 ```
 
@@ -213,17 +212,28 @@ and the new cases), only those two questions' answers changed.
 Those two cases are no longer held-out, since the rule was written for them. Eight more,
 marked held-out-2, were written before the rule was run. Four pass, the same four as
 without the rule, so it fixed its targets without helping or hurting new questions. The
-four failures stay in the set:
+three failures that remain stay in the set:
 
 - "How often should **hypertension** be reviewed once it is controlled?" The trial uses
   "controlled" next to "hypertension", so the word is not stray here.
 - "How should sepsis be recognised **and treated**?" "recognise and treat" sit together in
   the diabetes sentence, so "recognise" is not stray either.
-- "How is malaria recognised?" is answered from the hypoglycaemia sentence. "recognise" is
-  the only word the library knows, so there is nothing to weigh it against. It is the one
-  abstention case that fails.
 - A question about "routine follow-up" abstains: those two words are stray, and what is
   left covers too little of the question.
+
+The fourth, "How is malaria recognised?", was answered from the hypoglycaemia sentence.
+"recognise" is the only word of it the library uses, so the stray-word rule has nothing to
+weigh it against, and that one match was enough to answer.
+
+**Passing words do not make a question answerable.** The library now abstains when part of
+the question is a word it never uses and none of the words it shares names a document or a
+section, so nothing in it is about the question. The abstention says which words are only
+used in passing. A topic word keeps the rule out of the way: "first-line for a hospitalised
+adult in septic shock" still answers, because "septic shock" heads a section, even though
+"hospitalised" appears nowhere. Across 64 answers, three changed, all to correct
+abstentions: malaria and two new questions written before the rule ran, tuberculosis
+recognised and sulfonylureas causing weight gain. Five such cases, marked held-out-3, all
+pass; three did before the rule.
 
 CI runs this on every push and pull request (`.github/workflows/ci.yml`). The job fails if
 the pass rate is below 85%, below the committed baseline, or if a case that passed in the
