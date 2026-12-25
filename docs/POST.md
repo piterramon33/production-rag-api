@@ -29,7 +29,7 @@ does not become an hour of excerpt-only answers.
 scores, the exact prompt, token counts, cost, and per-stage timings. The dashboard opens
 any recent answer to that level; Langfuse gets a copy when configured.
 
-**Evaluation on every change.** 51 questions with known expectations: cite this source,
+**Evaluation on every change.** 57 questions with known expectations: cite this source,
 contain this dose, or abstain because the library does not cover it. A case passes only if
 its citations point at retrieved passages and every quote appears there verbatim. CI fails
 the build when the pass rate drops below 85% or below the committed baseline, and the
@@ -58,13 +58,13 @@ questions drawn from a pool of 20 distinct ones.
 
 | Metric | First version | Now |
 |---|---|---|
-| Eval pass rate | 88% (22 of 25) | **92%** (47 of 51) |
+| Eval pass rate | 88% (22 of 25) | **95%** (54 of 57) |
 | Groundedness (quotes verbatim in the cited passage) | 100% | 100% |
 | Expected source retrieved | 100% | 100% |
-| Abstained when it should | 75% (3 of 4) | 91% (10 of 11) |
+| Abstained when it should | 75% (3 of 4) | 100% (15 of 15) |
 
-The set grew from 25 to 51 cases, so the two columns are not the same test. The four
-failures are cases written to test the last two rules, and are covered below.
+The set grew from 25 to 57 cases, so the two columns are not the same test. The three
+failures are cases written to test later rules, and are covered below.
 
 The first version failed three cases. Each had a different cause:
 
@@ -143,6 +143,14 @@ With the condition, two of 70 answers changed, both for the better. Of six new c
 before the rule ran, four pass, one more than before. The other two fail for other reasons:
 a sentence score that ignores the document title, and "cholesterol checked" being answered
 because "treatment" heads a section.
+
+The cholesterol case was the last wrong answer to a question the library does not cover, so
+it went next. The passing-words rule trusts any shared word that heads a section, but
+"treatment" heads one in all five documents, as do "adult", "synthetic" and "demo". Real
+topic words head one or two. A word in every document now no longer counts as a topic
+(unless the library is a single document). Three of 76 answers changed, all to correct
+abstentions, and six new cases written before the rule ran all pass, two of them questions
+that must still answer. Every abstention case in the set now passes.
 
 ### Offline mode (no model), 400 requests
 

@@ -261,7 +261,20 @@ class HybridRetriever:
         terms = list(weights)
         known = [term for term in terms if self._document_frequency.get(term)]
         unknown = len(known) < len(terms)
-        return bool(known) and unknown and not any(t in self._topic_terms for t in known)
+        return bool(known) and unknown and not any(self._names_a_topic(t) for t in known)
+
+    def _names_a_topic(self, term: str) -> bool:
+        """Whether a term heads a section or titles a document, and so says what one is about.
+
+        A word in every document says nothing about which one a question is for: every
+        guideline here has a "treatment" section, so "How soon should cholesterol be checked
+        after changing treatment?" is no more about this library than about any other. With
+        a single document there is nothing to tell apart, and its headings still count.
+        """
+        if term not in self._topic_terms:
+            return False
+        documents = len(self.index.documents)
+        return documents < 2 or self._document_frequency.get(term, 0) < documents
 
     def _used_with(self, position: int, term: str, others: set[str]) -> bool:
         heading = self._headings[position]
