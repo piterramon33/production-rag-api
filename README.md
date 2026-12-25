@@ -22,7 +22,7 @@ answer carries a confidence score you can inspect.
 | Streaming API | `POST /query/stream` sends the answer as server-sent events while it is written | `api.py` |
 | Caching | Repeated questions are served from Redis; query and passage embeddings are embedded once | `cache.py`, `store.py` |
 | Tracing | Every answer leaves a trace: retrieved passages, prompt, tokens, cost, timings | `tracing.py`, `service.py` |
-| Evaluation in CI | 45 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
+| Evaluation in CI | 51 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
 | Rate limits | Per-client requests per minute, shared across instances | `ratelimit.py` |
 | Timeouts | A hard deadline per model attempt, and a whole-request backstop | `generation.py`, `api.py` |
 | Fallback | Primary model, then a fallback model, then verbatim excerpts; a circuit breaker skips a model that keeps failing | `generation.py`, `pipeline.py` |
@@ -162,7 +162,7 @@ reported as *unpriced*, never as free.
 
 ## Evaluation in CI
 
-`evals/eval_set.jsonl` holds 45 cases for the bundled corpus. Each states what a correct
+`evals/eval_set.jsonl` holds 51 cases for the bundled corpus. Each states what a correct
 answer must do: cite a given source, contain given terms, or abstain because the library
 does not cover the question. A case passes only if all of that holds **and** the answer is
 grounded: every citation points at a retrieved passage and every quote appears in it verbatim.
@@ -172,14 +172,15 @@ medrag eval --corpus data/sample_corpus --baseline evals/baseline.json --min-pas
 ```
 
 ```text
-Evaluation: 42/45 cases passed (93%), generator extractive
+Evaluation: 47/51 cases passed (92%), generator extractive
   retrieval_hit_rate     100%
-  answerable_pass_rate   91%
-  abstention_accuracy    100%
+  answerable_pass_rate   92%
+  abstention_accuracy    91%
   groundedness           100%
-  FAIL heldout2-routine-follow-up: abstained on an answerable question
   FAIL heldout2-hypertension-controlled: did not cite any of: hypertension-adults-guideline; answer is missing: once a year
   FAIL heldout2-sepsis-recognised-and-treated: did not cite any of: sepsis-initial-management-protocol; answer is missing: organ dysfunction
+  FAIL heldout4-diabetes-treatment-checked: abstained on an answerable question
+  FAIL heldout4-cholesterol-checked: answered a question the library does not cover (expected abstention)
 ```
 
 The first version scored 22/25 (88%). Three changes fixed its failures:
@@ -218,10 +219,9 @@ three failures that remain stay in the set:
   "controlled" next to "hypertension", so the word is not stray here.
 - "How should sepsis be recognised **and treated**?" "recognise and treat" sit together in
   the diabetes sentence, so "recognise" is not stray either.
-- A question about "routine follow-up" abstains: those two words are stray, and what is
-  left covers too little of the question.
 
-The fourth, "How is malaria recognised?", was answered from the hypoglycaemia sentence.
+The third, "How soon should blood pressure be checked at routine follow-up after changing
+treatment?", is covered below. The fourth, "How is malaria recognised?", was answered from the hypoglycaemia sentence.
 "recognise" is the only word of it the library uses, so the stray-word rule has nothing to
 weigh it against, and that one match was enough to answer.
 
@@ -234,6 +234,32 @@ adult in septic shock" still answers, because "septic shock" heads a section, ev
 abstentions: malaria and two new questions written before the rule ran, tuberculosis
 recognised and sulfonylureas causing weight gain. Five such cases, marked held-out-3, all
 pass; three did before the rule.
+
+**A wrong guess at the subject no longer discards the answer.** The extractive generator
+treats the question's rarest matched word as its subject and drops sentences without it, so
+that a sentence sharing only the setting ("septic shock" without "vasopressor") stays out.
+For the routine follow-up question that word is "checked", and the only sentence using it is
+"Check serum creatinine and potassium...". The answer, "Reassess blood pressure within 4
+weeks of starting or changing drug treatment", was dropped, and with "routine follow-up"
+adding weight the creatinine sentence fell under the bar too, so the pipeline abstained.
+Now a sentence without the subject is kept when it states every other term the passages
+matched and carries more of the question than any sentence with the subject. A near miss
+that shares only the setting still lacks the rest of the question. A first version without
+the "every other term" condition let two septic shock sentences into the pressor answer; the
+answer diff caught it. Across 70 answers, two changed, both for the better: the follow-up
+case, and "When should blood pressure be checked again after starting drug treatment?",
+which had quoted only the creatinine sentence and now leads with the reassessment one.
+
+Six cases marked held-out-4 were written before the rule ran. Four pass; three did before.
+Two fail, with or without the rule, and stay in the set:
+
+- "When should treatment be checked after a change in type 2 diabetes?" abstains. "Review
+  treatment 3 months after any change" is retrieved, but "type 2 diabetes" sits only in the
+  guideline's title, which the sentence score does not count, so it falls under the bar.
+- "How soon should cholesterol be checked after changing treatment?" is answered from the
+  creatinine sentence. The library never mentions cholesterol, but "treatment" heads
+  sections, so the passing-words rule does not apply. It is the one abstention case that
+  fails.
 
 CI runs this on every push and pull request (`.github/workflows/ci.yml`). The job fails if
 the pass rate is below 85%, below the committed baseline, or if a case that passed in the

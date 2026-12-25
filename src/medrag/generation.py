@@ -136,6 +136,9 @@ class ExtractiveGenerator:
         subject = {term for term in matched if weights[term] >= 0.9 * top_weight}
 
         scored: list[tuple[float, bool, int, int, str, str]] = []
+        # Sentences without the subject that state every other term the passages matched.
+        off_subject: list[tuple[float, bool, int, int, str, str]] = []
+        rest = matched - subject
         for rank, item in eligible:
             # Question terms the document's title already establishes. A sentence need not
             # repeat them: "Review treatment 3 months after any change" is about type 2
@@ -148,14 +151,27 @@ class ExtractiveGenerator:
                 score = sum(w for term, w in weights.items() if term in tokens) / total
                 if score < self.min_sentence_match or word_count(sentence) < 5:
                     continue
-                if subject and not subject & (tokens | context):
-                    continue
                 # Complete: the sentence states everything the question asks beyond its
                 # document's topic, and at least one of those things is not in the title.
                 complete = bool((tokens & weights.keys()) - context) and all(
                     term in tokens or term in context for term in weights
                 )
-                scored.append((score, complete, rank, position, sentence, item.chunk.chunk_id))
+                candidate = (score, complete, rank, position, sentence, item.chunk.chunk_id)
+                if subject and not subject & (tokens | context):
+                    if rest and rest <= tokens | context:
+                        off_subject.append(candidate)
+                else:
+                    scored.append(candidate)
+
+        # The subject is a guess: the rarest matched term. A sentence that states everything
+        # else the question asks, and carries more of it than any sentence with the subject,
+        # shows the guess was wrong. "checked" matches only "Check serum creatinine...",
+        # while "Reassess blood pressure within 4 weeks of ... changing drug treatment"
+        # states the rest of "How soon should blood pressure be checked after changing
+        # treatment?". A near miss that shares only the setting ("septic shock" without
+        # "vasopressor") lacks the rest of the question, so it stays out.
+        best_on_subject = max((c[0] for c in scored), default=0.0)
+        scored += [c for c in off_subject if c[0] > best_on_subject]
 
         # Keep only sentences nearly as good as the best one. A sentence that shares the
         # setting ("septic shock") but not the subject ("vasopressor") is a near miss.
