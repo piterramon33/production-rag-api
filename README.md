@@ -22,7 +22,7 @@ answer carries a confidence score you can inspect.
 | Streaming API | `POST /query/stream` sends the answer as server-sent events while it is written | `api.py` |
 | Caching | Repeated questions are served from Redis; query and passage embeddings are embedded once | `cache.py`, `store.py` |
 | Tracing | Every answer leaves a trace: retrieved passages, prompt, tokens, cost, timings | `tracing.py`, `service.py` |
-| Evaluation in CI | 51 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
+| Evaluation in CI | 57 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
 | Rate limits | Per-client requests per minute, shared across instances | `ratelimit.py` |
 | Timeouts | A hard deadline per model attempt, and a whole-request backstop | `generation.py`, `api.py` |
 | Fallback | Primary model, then a fallback model, then verbatim excerpts; a circuit breaker skips a model that keeps failing | `generation.py`, `pipeline.py` |
@@ -162,7 +162,7 @@ reported as *unpriced*, never as free.
 
 ## Evaluation in CI
 
-`evals/eval_set.jsonl` holds 51 cases for the bundled corpus. Each states what a correct
+`evals/eval_set.jsonl` holds 57 cases for the bundled corpus. Each states what a correct
 answer must do: cite a given source, contain given terms, or abstain because the library
 does not cover the question. A case passes only if all of that holds **and** the answer is
 grounded: every citation points at a retrieved passage and every quote appears in it verbatim.
@@ -172,15 +172,14 @@ medrag eval --corpus data/sample_corpus --baseline evals/baseline.json --min-pas
 ```
 
 ```text
-Evaluation: 47/51 cases passed (92%), generator extractive
+Evaluation: 54/57 cases passed (95%), generator extractive
   retrieval_hit_rate     100%
-  answerable_pass_rate   92%
-  abstention_accuracy    91%
+  answerable_pass_rate   93%
+  abstention_accuracy    100%
   groundedness           100%
   FAIL heldout2-hypertension-controlled: did not cite any of: hypertension-adults-guideline; answer is missing: once a year
   FAIL heldout2-sepsis-recognised-and-treated: did not cite any of: sepsis-initial-management-protocol; answer is missing: organ dysfunction
   FAIL heldout4-diabetes-treatment-checked: abstained on an answerable question
-  FAIL heldout4-cholesterol-checked: answered a question the library does not cover (expected abstention)
 ```
 
 The first version scored 22/25 (88%). Three changes fixed its failures:
@@ -256,10 +255,22 @@ Two fail, with or without the rule, and stay in the set:
 - "When should treatment be checked after a change in type 2 diabetes?" abstains. "Review
   treatment 3 months after any change" is retrieved, but "type 2 diabetes" sits only in the
   guideline's title, which the sentence score does not count, so it falls under the bar.
-- "How soon should cholesterol be checked after changing treatment?" is answered from the
+- "How soon should cholesterol be checked after changing treatment?" was answered from the
   creatinine sentence. The library never mentions cholesterol, but "treatment" heads
-  sections, so the passing-words rule does not apply. It is the one abstention case that
-  fails.
+  sections, so the passing-words rule did not apply. The next rule fixes it.
+
+**A heading word in every document does not name a topic.** The passing-words rule lets a
+question through when a shared word heads a section or titles a document. "treatment",
+"adult", "synthetic" and "demo" do that in all five documents, so they say nothing about
+which one a question is for, while real topic words ("septic shock", "hypertension",
+"diabetes") head one or two. Such a word no longer counts as a topic. With a single document
+there is nothing to tell apart, so its headings still count. Across 76 answers, three
+changed, all to correct abstentions: cholesterol, and two new questions about liver enzymes
+and migraine; the migraine one had been answered with a sepsis sentence about adjusted
+mortality. Six cases marked held-out-5 were written before the rule ran, including two that
+must still answer ("first-line drug treatment for adults with hypertension", antibiotics
+for a hospitalised adult with sepsis). All six pass; four did before. Every abstention case
+in the set now passes.
 
 CI runs this on every push and pull request (`.github/workflows/ci.yml`). The job fails if
 the pass rate is below 85%, below the committed baseline, or if a case that passed in the

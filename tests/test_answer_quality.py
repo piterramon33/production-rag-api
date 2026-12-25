@@ -215,3 +215,29 @@ def test_a_sentence_sharing_only_the_setting_still_stays_out(index: CorpusIndex)
 def test_the_rare_word_still_leads_when_it_is_the_subject(index: CorpusIndex):
     text = MedicalRAG(index).ask("When should potassium be checked after starting an ACE inhibitor?").text()
     assert "1 to 2 weeks" in text
+
+
+def test_a_heading_word_in_every_document_does_not_name_the_topic(index: CorpusIndex):
+    # Every guideline has a "treatment" section, and the library never mentions cholesterol.
+    question = "How soon should cholesterol be checked after changing treatment?"
+    assert _incidental(index, question)
+    answer = MedicalRAG(index).ask(question)
+    assert answer.abstained
+    assert "creatinine" not in answer.text().split("closest passages")[0]
+
+
+def test_a_heading_word_some_documents_lack_still_names_the_topic(index: CorpusIndex):
+    # "adult" and "treatment" are in every document, "hypertension" heads only some.
+    question = "What is the first-line drug treatment for adults with hypertension?"
+    assert not _incidental(index, question)
+    answer = MedicalRAG(index).ask(question)
+    assert not answer.abstained and "ACE inhibitors" in answer.text()
+    assert not _incidental(index, "How quickly should antibiotics be given to a hospitalised adult with sepsis?")
+
+
+def test_a_single_document_keeps_its_headings(tmp_path: Path):
+    # With one document every word is in every document, so that cannot rule a heading out.
+    retriever = HybridRetriever(_corpus(tmp_path, t2d=T2D))
+    assert not retriever.only_incidental_overlap(
+        retriever.term_weights("How soon should treatment be reviewed in pregnancy?")
+    )

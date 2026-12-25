@@ -6,7 +6,8 @@
 # not used to tune them. Cases marked "held-out-2" were written before the stray-word rule was
 # run, to check that it generalizes. Cases marked "held-out-3" were written before the
 # incidental-overlap rule was run. Cases marked "held-out-4" were written before the
-# off-subject sentence rule was run.
+# off-subject sentence rule was run. Cases marked "held-out-5" were written before the
+# every-document topic rule was run.
 {"id": "sepsis-vasopressor-first-line", "question": "Which vasopressor is first-line in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"]}
 {"id": "sepsis-map-target", "question": "What mean arterial pressure should be targeted when a vasopressor is started?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["65 mmHg"]}
 {"id": "sepsis-antibiotic-timing", "question": "How quickly should antibiotics be given in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["within 1 hour"]}
@@ -57,4 +58,10 @@
 {"id": "heldout4-potassium-checked", "question": "When should potassium be checked after starting an ACE inhibitor?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["1 to 2 weeks"], "note": "held-out-4: the rare verb is the subject here and must still answer"}
 {"id": "heldout4-diabetes-treatment-checked", "question": "When should treatment be checked after a change in type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["3 months"], "note": "held-out-4"}
 {"id": "heldout4-lactate-checked-again", "question": "When should lactate be checked again in sepsis?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["Repeat the lactate"], "note": "held-out-4"}
-{"id": "heldout4-cholesterol-checked", "question": "How soon should cholesterol be checked after changing treatment?", "expect_abstain": true, "note": "held-out-4"}
+{"id": "heldout4-cholesterol-checked", "question": "How soon should cholesterol be checked after changing treatment?", "expect_abstain": true, "note": "hard, no longer held-out: the every-document topic rule was written to fix it"}
+{"id": "heldout5-liver-enzymes-checked", "question": "How soon should liver enzymes be checked after changing treatment?", "expect_abstain": true, "note": "held-out-5"}
+{"id": "heldout5-asthma-treatment-adults", "question": "What treatment is recommended for adults with asthma?", "expect_abstain": true, "note": "held-out-5"}
+{"id": "heldout5-statin-treatment-reviewed", "question": "When should statin treatment be reviewed?", "expect_abstain": true, "note": "held-out-5"}
+{"id": "heldout5-migraine-treatment-adjusted", "question": "How should migraine treatment be adjusted in adults?", "expect_abstain": true, "note": "held-out-5"}
+{"id": "heldout5-first-line-hypertension-adults", "question": "What is the first-line drug treatment for adults with hypertension?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["ACE inhibitors"], "note": "held-out-5: an every-document word next to a topic word must not block the answer"}
+{"id": "heldout5-antibiotics-hospitalised-sepsis", "question": "How quickly should antibiotics be given to a hospitalised adult with sepsis?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["within 1 hour"], "note": "held-out-5: an unknown word next to a topic word must not block the answer"}
