@@ -161,7 +161,9 @@ fixed the case and broke the eval (54 → 53), because documents whose titles na
 lost all its weight while the others kept it: "How is sepsis recognised?" moved from the
 protocol to the cohort study, and 23 of 84 answers changed. The rule that stayed applies the
 title discount only to the minimum. Ranking still uses the whole question. Two of 84 answers
-changed, both for the better.
+changed, both for the better. It is a narrow fix: the guideline's first-line passage misses
+the passage floor by about 0.01, and with the floor at 0.78 instead of 0.8 both questions
+are answered with the metformin sentence, which is wrong.
 
 I wrote eight new cases before running it, and they found something worse than the case I
 was fixing. Four pass, one more than before. Of the four that fail with or without the rule,

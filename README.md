@@ -290,6 +290,13 @@ recognised?" then quoted the cohort study instead of the protocol, the eval drop
 both to "Review treatment 3 months after any change": this case and a new one asking when
 treatment should be "reassessed".
 
+The fix holds by a narrow margin. The answer still scores only 0.17 on the whole question,
+and it wins because the guideline's first-line passage misses the passage floor (coverage
+0.60 against about 0.61). Lower that floor from 0.8 to 0.78 and the passage gets in, the
+metformin sentence sets the bar, and both questions are answered with "Metformin is the
+first-line drug treatment...". That is a wrong answer, not an abstention. Nothing moves the
+floor today, but new documents could change coverage enough to tip it.
+
 Eight cases marked held-out-6 were written before the rule ran. Four pass; three did
 before. The other four fail with or without the rule and stay in the set:
 
