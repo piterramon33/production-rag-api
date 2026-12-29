@@ -29,7 +29,7 @@ does not become an hour of excerpt-only answers.
 scores, the exact prompt, token counts, cost, and per-stage timings. The dashboard opens
 any recent answer to that level; Langfuse gets a copy when configured.
 
-**Evaluation on every change.** 57 questions with known expectations: cite this source,
+**Evaluation on every change.** 65 questions with known expectations: cite this source,
 contain this dose, or abstain because the library does not cover it. A case passes only if
 its citations point at retrieved passages and every quote appears there verbatim. CI fails
 the build when the pass rate drops below 85% or below the committed baseline, and the
@@ -58,13 +58,14 @@ questions drawn from a pool of 20 distinct ones.
 
 | Metric | First version | Now |
 |---|---|---|
-| Eval pass rate | 88% (22 of 25) | **95%** (54 of 57) |
+| Eval pass rate | 88% (22 of 25) | **91%** (59 of 65) |
 | Groundedness (quotes verbatim in the cited passage) | 100% | 100% |
 | Expected source retrieved | 100% | 100% |
-| Abstained when it should | 75% (3 of 4) | 100% (15 of 15) |
+| Abstained when it should | 75% (3 of 4) | 84% (16 of 19) |
 
-The set grew from 25 to 57 cases, so the two columns are not the same test. The three
-failures are cases written to test later rules, and are covered below.
+The set grew from 25 to 65 cases, so the two columns are not the same test. The six
+failures are cases written to test later rules, and are covered below. Three of them are
+questions the library does not cover that still get an answer.
 
 The first version failed three cases. Each had a different cause:
 
@@ -150,7 +151,27 @@ it went next. The passing-words rule trusts any shared word that heads a section
 topic words head one or two. A word in every document now no longer counts as a topic
 (unless the library is a single document). Three of 76 answers changed, all to correct
 abstentions, and six new cases written before the rule ran all pass, two of them questions
-that must still answer. Every abstention case in the set now passes.
+that must still answer. Every abstention case in the set then passed.
+
+That left the diabetes case. "Review treatment 3 months after any change" carries 17% of
+"When should treatment be checked after a change in type 2 diabetes?", under the 25% a
+sentence needs: the guideline says "Review", and "type 2 diabetes" is in its title. My
+first fix scored every sentence only on the words its document's title leaves open. It
+fixed the case and broke the eval (54 → 53), because documents whose titles name the topic
+lost all its weight while the others kept it: "How is sepsis recognised?" moved from the
+protocol to the cohort study, and 23 of 84 answers changed. The rule that stayed applies the
+title discount only to the minimum. Ranking still uses the whole question. Two of 84 answers
+changed, both for the better. It is a narrow fix: the guideline's first-line passage misses
+the passage floor by about 0.01, and with the floor at 0.78 instead of 0.8 both questions
+are answered with the metformin sentence, which is wrong.
+
+I wrote eight new cases before running it, and they found something worse than the case I
+was fixing. Four pass, one more than before. Of the four that fail with or without the rule,
+three are questions the library does not cover that still get an answer: cholesterol in
+type 2 diabetes, and vaccines in hypertension and in septic shock. Each pairs a real topic
+with a subject the library never mentions, and the topic word keeps the passing-words rule
+quiet. Abstention had been 100% on the cases the rules were written for. On new ones it is
+not, and those three stay in the set, failing, until a rule handles them.
 
 ### Offline mode (no model), 400 requests
 

@@ -22,7 +22,7 @@ answer carries a confidence score you can inspect.
 | Streaming API | `POST /query/stream` sends the answer as server-sent events while it is written | `api.py` |
 | Caching | Repeated questions are served from Redis; query and passage embeddings are embedded once | `cache.py`, `store.py` |
 | Tracing | Every answer leaves a trace: retrieved passages, prompt, tokens, cost, timings | `tracing.py`, `service.py` |
-| Evaluation in CI | 57 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
+| Evaluation in CI | 65 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
 | Rate limits | Per-client requests per minute, shared across instances | `ratelimit.py` |
 | Timeouts | A hard deadline per model attempt, and a whole-request backstop | `generation.py`, `api.py` |
 | Fallback | Primary model, then a fallback model, then verbatim excerpts; a circuit breaker skips a model that keeps failing | `generation.py`, `pipeline.py` |
@@ -162,7 +162,7 @@ reported as *unpriced*, never as free.
 
 ## Evaluation in CI
 
-`evals/eval_set.jsonl` holds 57 cases for the bundled corpus. Each states what a correct
+`evals/eval_set.jsonl` holds 65 cases for the bundled corpus. Each states what a correct
 answer must do: cite a given source, contain given terms, or abstain because the library
 does not cover the question. A case passes only if all of that holds **and** the answer is
 grounded: every citation points at a retrieved passage and every quote appears in it verbatim.
@@ -172,14 +172,17 @@ medrag eval --corpus data/sample_corpus --baseline evals/baseline.json --min-pas
 ```
 
 ```text
-Evaluation: 54/57 cases passed (95%), generator extractive
+Evaluation: 59/65 cases passed (91%), generator extractive
   retrieval_hit_rate     100%
   answerable_pass_rate   93%
-  abstention_accuracy    100%
+  abstention_accuracy    84%
   groundedness           100%
   FAIL heldout2-hypertension-controlled: did not cite any of: hypertension-adults-guideline; answer is missing: once a year
   FAIL heldout2-sepsis-recognised-and-treated: did not cite any of: sepsis-initial-management-protocol; answer is missing: organ dysfunction
-  FAIL heldout4-diabetes-treatment-checked: abstained on an answerable question
+  FAIL heldout6-bp-target-over-80: answer is missing: 80 years
+  FAIL heldout6-cholesterol-diabetes: answered a question the library does not cover (expected abstention)
+  FAIL heldout6-vaccines-hypertension: answered a question the library does not cover (expected abstention)
+  FAIL heldout6-vaccines-septic-shock: answered a question the library does not cover (expected abstention)
 ```
 
 The first version scored 22/25 (88%). Three changes fixed its failures:
@@ -255,6 +258,7 @@ Two fail, with or without the rule, and stay in the set:
 - "When should treatment be checked after a change in type 2 diabetes?" abstains. "Review
   treatment 3 months after any change" is retrieved, but "type 2 diabetes" sits only in the
   guideline's title, which the sentence score does not count, so it falls under the bar.
+  A later rule fixes it.
 - "How soon should cholesterol be checked after changing treatment?" was answered from the
   creatinine sentence. The library never mentions cholesterol, but "treatment" heads
   sections, so the passing-words rule did not apply. The next rule fixes it.
@@ -270,7 +274,40 @@ and migraine; the migraine one had been answered with a sepsis sentence about ad
 mortality. Six cases marked held-out-5 were written before the rule ran, including two that
 must still answer ("first-line drug treatment for adults with hypertension", antibiotics
 for a hospitalised adult with sepsis). All six pass; four did before. Every abstention case
-in the set now passes.
+in the set then passed.
+
+**A sentence need not restate its guideline's title.** A sentence must carry at least a
+quarter of the question's weight. "Review treatment 3 months after any change" carries 17%
+of "When should treatment be checked after a change in type 2 diabetes?": the guideline
+says "Review", not "checked", and "type 2 diabetes" is in its title, not the sentence. Now
+the minimum is also met by carrying a quarter of what the question asks beyond the
+document's title, which that sentence does (41%). Ranking still uses the whole question, so
+a sentence that clears only the lowered bar does not outrank one carrying more of it. A first
+version scored sentences only on the words beyond the title. It fixed the case, but it broke
+comparisons between documents whose titles do and do not name the topic. "How is sepsis
+recognised?" then quoted the cohort study instead of the protocol, the eval dropped from
+54 to 53, and 23 of 84 answers changed. With the narrower rule two of 84 answers changed,
+both to "Review treatment 3 months after any change": this case and a new one asking when
+treatment should be "reassessed".
+
+The fix holds by a narrow margin. The answer still scores only 0.17 on the whole question,
+and it wins because the guideline's first-line passage misses the passage floor (coverage
+0.60 against about 0.61). Lower that floor from 0.8 to 0.78 and the passage gets in, the
+metformin sentence sets the bar, and both questions are answered with "Metformin is the
+first-line drug treatment...". That is a wrong answer, not an abstention. Nothing moves the
+floor today, but new documents could change coverage enough to tip it.
+
+Eight cases marked held-out-6 were written before the rule ran. Four pass; three did
+before. The other four fail with or without the rule and stay in the set:
+
+- "What blood pressure target applies to adults aged 80 or over with hypertension?" quotes
+  the general 130/80 target and leaves out the sentence about adults aged 80 or over.
+- Three questions the library does not cover are answered: "When should cholesterol be
+  checked in type 2 diabetes?", "Which vaccines are recommended for adults with
+  hypertension?" and "Which vaccines should an adult in septic shock receive?". Each
+  pairs a topic the library covers with a subject it never mentions. The topic word titles a
+  document or heads a section, so the passing-words rule stays out of the way, and the answer
+  is general sentences about the topic. Abstention in the set is therefore 84% (16 of 19), not 100%.
 
 CI runs this on every push and pull request (`.github/workflows/ci.yml`). The job fails if
 the pass rate is below 85%, below the committed baseline, or if a case that passed in the
