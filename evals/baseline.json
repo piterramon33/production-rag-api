@@ -1,7 +1,7 @@
 {
-  "updated": "2026-12-25T19:31:13+00:00",
+  "updated": "2026-12-29T13:27:56+00:00",
   "generator": "extractive",
-  "pass_rate": 0.9474,
+  "pass_rate": 0.9077,
   "passed_cases": [
     "abstain-malaria-pregnancy",
     "abstain-statin-dose",
@@ -32,6 +32,7 @@
     "heldout4-bp-checked-after-starting",
     "heldout4-bp-measured-at-follow-up",
     "heldout4-cholesterol-checked",
+    "heldout4-diabetes-treatment-checked",
     "heldout4-lactate-checked-again",
     "heldout4-potassium-checked",
     "heldout5-antibiotics-hospitalised-sepsis",
@@ -40,6 +41,10 @@
     "heldout5-liver-enzymes-checked",
     "heldout5-migraine-treatment-adjusted",
     "heldout5-statin-treatment-reviewed",
+    "heldout6-cholesterol-change-diabetes",
+    "heldout6-diabetes-treatment-reassessed",
+    "heldout6-hba1c-target-diabetes",
+    "heldout6-kidney-function-metformin",
     "htn-ace-arb-combination",
     "htn-combination-trial",
     "htn-creatinine-monitoring",

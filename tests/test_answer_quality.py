@@ -241,3 +241,22 @@ def test_a_single_document_keeps_its_headings(tmp_path: Path):
     assert not retriever.only_incidental_overlap(
         retriever.term_weights("How soon should treatment be reviewed in pregnancy?")
     )
+
+
+def test_a_sentence_need_not_restate_its_guidelines_title(index: CorpusIndex):
+    # "type 2 diabetes" is only in the guideline's title, and the guideline says "Review",
+    # not "checked", so the answer carries little of the question but most of what the
+    # title leaves open.
+    answer = MedicalRAG(index).ask(
+        "When should treatment be checked after a change in type 2 diabetes?"
+    )
+    assert not answer.abstained
+    assert "3 months" in answer.text() and "Metformin" not in answer.text()
+
+
+def test_the_title_discount_does_not_let_weaker_sentences_ride_along(index: CorpusIndex):
+    # The discount only lowers the minimum; sentences still compete on the whole question.
+    answer = MedicalRAG(index).ask(
+        "What HbA1c target is recommended for most adults with type 2 diabetes?"
+    )
+    assert "below 7%" in answer.text() and "second drug" not in answer.text()

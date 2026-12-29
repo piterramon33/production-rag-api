@@ -144,12 +144,24 @@ class ExtractiveGenerator:
             # repeat them: "Review treatment 3 months after any change" is about type 2
             # diabetes because the guideline is.
             context = set(tokenize(item.document.title)) & weights.keys()
+            # What the question asks beyond this document's title. A sentence need not
+            # restate the topic its guideline is named for, so the minimum it must carry
+            # is also judged against this: "Review treatment 3 months after any change"
+            # holds little of "When should treatment be checked after a change in type 2
+            # diabetes?" but much of what the diabetes guideline's title leaves open.
+            open_total = sum(w for term, w in weights.items() if term not in context)
             for position, sentence in enumerate(passage_sentences(item.chunk.text)):
                 # Only terms the retriever counted for this passage: a word it found used
                 # in another sense must not lift the sentence that happens to contain it.
                 tokens = set(tokenize(sentence)) & set(item.matched_terms)
                 score = sum(w for term, w in weights.items() if term in tokens) / total
-                if score < self.min_sentence_match or word_count(sentence) < 5:
+                open_score = (
+                    sum(w for term, w in weights.items() if term in tokens and term not in context)
+                    / open_total
+                    if open_total
+                    else score
+                )
+                if max(score, open_score) < self.min_sentence_match or word_count(sentence) < 5:
                     continue
                 # Complete: the sentence states everything the question asks beyond its
                 # document's topic, and at least one of those things is not in the title.

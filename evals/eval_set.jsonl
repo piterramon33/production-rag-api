@@ -7,7 +7,8 @@
 # run, to check that it generalizes. Cases marked "held-out-3" were written before the
 # incidental-overlap rule was run. Cases marked "held-out-4" were written before the
 # off-subject sentence rule was run. Cases marked "held-out-5" were written before the
-# every-document topic rule was run.
+# every-document topic rule was run. Cases marked "held-out-6" were written before the
+# title-aware sentence minimum was run.
 {"id": "sepsis-vasopressor-first-line", "question": "Which vasopressor is first-line in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"]}
 {"id": "sepsis-map-target", "question": "What mean arterial pressure should be targeted when a vasopressor is started?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["65 mmHg"]}
 {"id": "sepsis-antibiotic-timing", "question": "How quickly should antibiotics be given in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["within 1 hour"]}
@@ -56,7 +57,7 @@
 {"id": "heldout4-bp-checked-after-starting", "question": "When should blood pressure be checked again after starting drug treatment?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["4 weeks"], "note": "held-out-4"}
 {"id": "heldout4-bp-measured-at-follow-up", "question": "How soon should blood pressure be measured at follow-up after changing treatment?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["4 weeks"], "note": "held-out-4"}
 {"id": "heldout4-potassium-checked", "question": "When should potassium be checked after starting an ACE inhibitor?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["1 to 2 weeks"], "note": "held-out-4: the rare verb is the subject here and must still answer"}
-{"id": "heldout4-diabetes-treatment-checked", "question": "When should treatment be checked after a change in type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["3 months"], "note": "held-out-4"}
+{"id": "heldout4-diabetes-treatment-checked", "question": "When should treatment be checked after a change in type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["3 months"], "note": "hard, no longer held-out: the title-aware sentence minimum was written to fix it"}
 {"id": "heldout4-lactate-checked-again", "question": "When should lactate be checked again in sepsis?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["Repeat the lactate"], "note": "held-out-4"}
 {"id": "heldout4-cholesterol-checked", "question": "How soon should cholesterol be checked after changing treatment?", "expect_abstain": true, "note": "hard, no longer held-out: the every-document topic rule was written to fix it"}
 {"id": "heldout5-liver-enzymes-checked", "question": "How soon should liver enzymes be checked after changing treatment?", "expect_abstain": true, "note": "held-out-5"}
@@ -65,3 +66,11 @@
 {"id": "heldout5-migraine-treatment-adjusted", "question": "How should migraine treatment be adjusted in adults?", "expect_abstain": true, "note": "held-out-5"}
 {"id": "heldout5-first-line-hypertension-adults", "question": "What is the first-line drug treatment for adults with hypertension?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["ACE inhibitors"], "note": "held-out-5: an every-document word next to a topic word must not block the answer"}
 {"id": "heldout5-antibiotics-hospitalised-sepsis", "question": "How quickly should antibiotics be given to a hospitalised adult with sepsis?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["within 1 hour"], "note": "held-out-5: an unknown word next to a topic word must not block the answer"}
+{"id": "heldout6-diabetes-treatment-reassessed", "question": "When should treatment be reassessed after a change in type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["3 months"], "note": "held-out-6: a question word the guideline words differently, with the topic in the title"}
+{"id": "heldout6-kidney-function-metformin", "question": "How often should kidney function be reviewed during metformin treatment in type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["once a year"], "note": "held-out-6"}
+{"id": "heldout6-hba1c-target-diabetes", "question": "What HbA1c target suits most adults with type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["below 7%"], "note": "held-out-6"}
+{"id": "heldout6-bp-target-over-80", "question": "What blood pressure target applies to adults aged 80 or over with hypertension?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["80 years"], "note": "held-out-6"}
+{"id": "heldout6-cholesterol-change-diabetes", "question": "When should cholesterol be checked after a change in type 2 diabetes?", "expect_abstain": true, "note": "held-out-6: a topic in the title must not carry an unknown subject"}
+{"id": "heldout6-cholesterol-diabetes", "question": "When should cholesterol be checked in type 2 diabetes?", "expect_abstain": true, "note": "held-out-6"}
+{"id": "heldout6-vaccines-hypertension", "question": "Which vaccines are recommended for adults with hypertension?", "expect_abstain": true, "note": "held-out-6"}
+{"id": "heldout6-vaccines-septic-shock", "question": "Which vaccines should an adult in septic shock receive?", "expect_abstain": true, "note": "held-out-6"}
