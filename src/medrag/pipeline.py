@@ -16,7 +16,7 @@ from .generation import ClaudeGenerator, ExtractiveGenerator, GenerationError, G
 from .index import CorpusIndex
 from .models import Answer, Citation, DocType, GenerationResult, RetrievedChunk, Statement
 from .retrieval import HybridRetriever
-from .text import label_terms
+from .text import label_terms, tokenize
 
 if TYPE_CHECKING:
     from .store import Store
@@ -29,7 +29,7 @@ NO_EVIDENCE = (
 
 # Bump when retrieval or answer selection changes, so answers cached by an older version
 # are not served after a deploy. The index fingerprint only tracks the documents.
-ANSWER_LOGIC_VERSION = "8"
+ANSWER_LOGIC_VERSION = "9"
 
 
 def index_fingerprint(index: CorpusIndex) -> str:
@@ -225,6 +225,23 @@ class MedicalRAG:
                 question, retrieved, reason, result.generator, warnings, explanation or NO_EVIDENCE
             )
 
+        # A question about something the library never mentions can still pull sentences
+        # that share its topic: "For most adults with type 2 diabetes, aim for an HbA1c below
+        # 7%" for "When should cholesterol be checked in type 2 diabetes?". When every quoted
+        # sentence shares only words its document's title already states, the answer restates
+        # the topic and says nothing about the rest of the question. A section heading the
+        # question names still counts ("What glycaemic target suits elderly adults…?" is
+        # answered from "Glycaemic Targets"), and a word every document uses counts for nothing.
+        unknown = self.retriever.unknown_terms(weights)
+        if unknown and self._only_restates_title(result, retrieved, weights):
+            reason = (
+                f"Not found in the library: {label_terms(unknown, question)}. The passages found"
+                " share only the words of their document's title."
+            )
+            if observer is not None:
+                observer.reset(reason)  # the streamed draft is withdrawn
+            return self._abstain(question, retrieved, reason, result.generator, warnings)
+
         # Warn only when a question term appears nowhere in the cited documents. A passage
         # need not repeat a term its own document establishes elsewhere (e.g. in its scope).
         cited_documents = {item.document.doc_id for item in cited}
@@ -258,6 +275,26 @@ class MedicalRAG:
             warnings=warnings,
             retrieved=retrieved,
         )
+
+    def _only_restates_title(
+        self, result: GenerationResult, retrieved: list[RetrievedChunk], weights: dict[str, float]
+    ) -> bool:
+        """Whether every quoted sentence shares with the question only its document's title."""
+        by_id = {item.chunk.chunk_id: item for item in retrieved}
+        quoted = False
+        for statement in result.statements:
+            for chunk_id, quotes in statement.quotes.items():
+                item = by_id.get(chunk_id)
+                if item is None:
+                    continue
+                title = set(tokenize(item.document.title))
+                heading = set(tokenize(item.chunk.section or ""))
+                for quote in quotes:
+                    quoted = True
+                    shared = ((set(tokenize(quote)) | heading) & weights.keys()) - title
+                    if any(not self.retriever.in_every_document(term) for term in shared):
+                        return False
+        return quoted
 
     @staticmethod
     def _resolve_citations(

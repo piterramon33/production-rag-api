@@ -58,13 +58,13 @@ questions drawn from a pool of 20 distinct ones.
 
 | Metric | First version | Now |
 |---|---|---|
-| Eval pass rate | 88% (22 of 25) | **91%** (59 of 65) |
+| Eval pass rate | 88% (22 of 25) | **91%** (72 of 79) |
 | Groundedness (quotes verbatim in the cited passage) | 100% | 100% |
 | Expected source retrieved | 100% | 100% |
-| Abstained when it should | 75% (3 of 4) | 84% (16 of 19) |
+| Abstained when it should | 75% (3 of 4) | 85% (23 of 27) |
 
-The set grew from 25 to 65 cases, so the two columns are not the same test. The six
-failures are cases written to test later rules, and are covered below. Three of them are
+The set grew from 25 to 79 cases, so the two columns are not the same test. The seven
+failures are cases written to test later rules, and are covered below. Four of them are
 questions the library does not cover that still get an answer.
 
 The first version failed three cases. Each had a different cause:
@@ -172,6 +172,21 @@ type 2 diabetes, and vaccines in hypertension and in septic shock. Each pairs a 
 with a subject the library never mentions, and the topic word keeps the passing-words rule
 quiet. Abstention had been 100% on the cases the rules were written for. On new ones it is
 not, and those three stay in the set, failing, until a rule handles them.
+
+The next rule handles two of them. When part of the question is in no document and every
+quoted sentence shares nothing with the question beyond its document's title, the answer only
+restates the topic, so the system abstains. My first version also discounted section
+headings, and probes caught it abstaining on questions it should answer, such as the
+first-line treatment for newly diagnosed type 2 diabetes. Headings count again, and words
+every document uses count for nothing. Seven of 92 answers changed, all to abstentions, and
+all eight new cases pass. That 8 of 8 is weaker than it sounds: I had looked up which words
+the library knows before writing them, and each abstention case hinges on a word it never
+uses. A subject the library uses in another guideline still gets an answer (potassium in
+septic shock, insulin in hypertension, weight in septic shock), and so does vaccines in
+septic shock, whose answer shares "received". Those four stay in the set, failing. One of
+the seven changes is a new problem: "How is hypertension diagnosed?" now abstains, though the
+guideline has a "Diagnosis" section, because the stemmer leaves "diagnosed" and "Diagnosis"
+as different words. The old answer was wrong too; the fix is in the stemmer.
 
 ### Offline mode (no model), 400 requests
 

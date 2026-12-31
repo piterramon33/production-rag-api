@@ -8,7 +8,9 @@
 # incidental-overlap rule was run. Cases marked "held-out-4" were written before the
 # off-subject sentence rule was run. Cases marked "held-out-5" were written before the
 # every-document topic rule was run. Cases marked "held-out-6" were written before the
-# title-aware sentence minimum was run.
+# title-aware sentence minimum was run. Cases marked "held-out-7" were written before the
+# title-restating rule was run. Cases marked "tuning-7" were written after its first
+# version and used to narrow it, so they are not held-out.
 {"id": "sepsis-vasopressor-first-line", "question": "Which vasopressor is first-line in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["norepinephrine"]}
 {"id": "sepsis-map-target", "question": "What mean arterial pressure should be targeted when a vasopressor is started?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["65 mmHg"]}
 {"id": "sepsis-antibiotic-timing", "question": "How quickly should antibiotics be given in septic shock?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["within 1 hour"]}
@@ -74,3 +76,17 @@
 {"id": "heldout6-cholesterol-diabetes", "question": "When should cholesterol be checked in type 2 diabetes?", "expect_abstain": true, "note": "held-out-6"}
 {"id": "heldout6-vaccines-hypertension", "question": "Which vaccines are recommended for adults with hypertension?", "expect_abstain": true, "note": "held-out-6"}
 {"id": "heldout6-vaccines-septic-shock", "question": "Which vaccines should an adult in septic shock receive?", "expect_abstain": true, "note": "held-out-6"}
+{"id": "heldout7-eyes-examined-diabetes", "question": "How often should eyes be examined in type 2 diabetes?", "expect_abstain": true, "note": "held-out-7"}
+{"id": "heldout7-aspirin-hypertension", "question": "Should aspirin be offered to adults with hypertension?", "expect_abstain": true, "note": "held-out-7"}
+{"id": "heldout7-statin-diabetes", "question": "Is statin treatment advised in type 2 diabetes?", "expect_abstain": true, "note": "held-out-7"}
+{"id": "heldout7-foot-screening-diabetes", "question": "How should feet be screened in type 2 diabetes?", "expect_abstain": true, "note": "held-out-7"}
+{"id": "heldout7-influenza-vaccine-sepsis", "question": "Which influenza vaccine suits a patient with sepsis?", "expect_abstain": true, "note": "held-out-7"}
+{"id": "heldout7-newly-diagnosed-diabetes", "question": "Which drug is first-line for newly diagnosed type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["Metformin"], "note": "held-out-7: an unknown word must not block an answer that states more than the topic"}
+{"id": "heldout7-elderly-sepsis-fluid", "question": "How much fluid should an elderly adult with sepsis receive?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["30 mL/kg"], "note": "held-out-7"}
+{"id": "heldout7-elderly-bp-target", "question": "What blood pressure target suits elderly adults with hypertension?", "expect_docs": ["hypertension-adults-guideline"], "expect_terms": ["130/80"], "note": "held-out-7"}
+{"id": "tuning7-first-line-newly-diagnosed", "question": "What is the first-line treatment for newly diagnosed type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["Metformin"], "note": "tuning-7: a section heading the question names still counts"}
+{"id": "tuning7-glycaemic-target-elderly", "question": "What glycaemic target suits elderly adults with type 2 diabetes?", "expect_docs": ["type2-diabetes-pharmacotherapy-guideline"], "expect_terms": ["below 7%"], "note": "tuning-7"}
+{"id": "tuning7-first-hour-sepsis-frail", "question": "What should be done in the first hour of sepsis in a frail adult?", "expect_docs": ["sepsis-initial-management-protocol"], "expect_terms": ["1 hour"], "note": "tuning-7"}
+{"id": "tuning7-potassium-septic-shock", "question": "How should potassium be managed in septic shock?", "expect_abstain": true, "note": "tuning-7, failing: potassium is in the library, in another guideline"}
+{"id": "tuning7-insulin-hypertension", "question": "How should insulin be dosed in hypertension?", "expect_abstain": true, "note": "tuning-7, failing: insulin is in the library, in another guideline"}
+{"id": "tuning7-weight-septic-shock", "question": "Should weight be monitored in septic shock?", "expect_abstain": true, "note": "tuning-7, failing: weight is in the library, in another guideline"}

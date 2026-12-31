@@ -78,19 +78,20 @@ def test_bundled_eval_set_meets_its_committed_baseline(rag: MedicalRAG):
     baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
 
     assert compare_to_baseline(report, baseline) == []
-    assert report.cases == 65 and report.pass_rate >= 0.85
-    # Abstention cases pass except three held-out-6 questions that pair a topic the library
-    # covers with a subject it never mentions (cholesterol, vaccines). They are kept, failing,
-    # so the gap stays visible.
+    assert report.cases == 79 and report.pass_rate >= 0.85
+    # Abstention cases pass except four that pair a topic the library covers with a subject
+    # it treats only elsewhere ("receive" in septic shock; potassium, insulin and weight in
+    # the wrong guideline). They are kept, failing, so the gap stays visible.
     wrongly_answered = [
         result.id
         for case, result in zip(cases, report.results)
         if case.expect_abstain and not result.passed
     ]
     assert wrongly_answered == [
-        "heldout6-cholesterol-diabetes",
-        "heldout6-vaccines-hypertension",
         "heldout6-vaccines-septic-shock",
+        "tuning7-potassium-septic-shock",
+        "tuning7-insulin-hypertension",
+        "tuning7-weight-septic-shock",
     ]
     assert report.metrics["groundedness"] == 1.0           # every quote is verbatim
     assert report.metrics["retrieval_hit_rate"] == 1.0
