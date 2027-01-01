@@ -22,7 +22,7 @@ answer carries a confidence score you can inspect.
 | Streaming API | `POST /query/stream` sends the answer as server-sent events while it is written | `api.py` |
 | Caching | Repeated questions are served from Redis; query and passage embeddings are embedded once | `cache.py`, `store.py` |
 | Tracing | Every answer leaves a trace: retrieved passages, prompt, tokens, cost, timings | `tracing.py`, `service.py` |
-| Evaluation in CI | 65 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
+| Evaluation in CI | 79 cases run on every push; the build fails if quality regresses | `evaluation.py`, `evals/`, `ci.yml` |
 | Rate limits | Per-client requests per minute, shared across instances | `ratelimit.py` |
 | Timeouts | A hard deadline per model attempt, and a whole-request backstop | `generation.py`, `api.py` |
 | Fallback | Primary model, then a fallback model, then verbatim excerpts; a circuit breaker skips a model that keeps failing | `generation.py`, `pipeline.py` |
@@ -162,7 +162,7 @@ reported as *unpriced*, never as free.
 
 ## Evaluation in CI
 
-`evals/eval_set.jsonl` holds 65 cases for the bundled corpus. Each states what a correct
+`evals/eval_set.jsonl` holds 79 cases for the bundled corpus. Each states what a correct
 answer must do: cite a given source, contain given terms, or abstain because the library
 does not cover the question. A case passes only if all of that holds **and** the answer is
 grounded: every citation points at a retrieved passage and every quote appears in it verbatim.
@@ -172,17 +172,18 @@ medrag eval --corpus data/sample_corpus --baseline evals/baseline.json --min-pas
 ```
 
 ```text
-Evaluation: 59/65 cases passed (91%), generator extractive
+Evaluation: 72/79 cases passed (91%), generator extractive
   retrieval_hit_rate     100%
-  answerable_pass_rate   93%
-  abstention_accuracy    84%
+  answerable_pass_rate   94%
+  abstention_accuracy    85%
   groundedness           100%
   FAIL heldout2-hypertension-controlled: did not cite any of: hypertension-adults-guideline; answer is missing: once a year
   FAIL heldout2-sepsis-recognised-and-treated: did not cite any of: sepsis-initial-management-protocol; answer is missing: organ dysfunction
   FAIL heldout6-bp-target-over-80: answer is missing: 80 years
-  FAIL heldout6-cholesterol-diabetes: answered a question the library does not cover (expected abstention)
-  FAIL heldout6-vaccines-hypertension: answered a question the library does not cover (expected abstention)
   FAIL heldout6-vaccines-septic-shock: answered a question the library does not cover (expected abstention)
+  FAIL tuning7-potassium-septic-shock: answered a question the library does not cover (expected abstention)
+  FAIL tuning7-insulin-hypertension: answered a question the library does not cover (expected abstention)
+  FAIL tuning7-weight-septic-shock: answered a question the library does not cover (expected abstention)
 ```
 
 The first version scored 22/25 (88%). Three changes fixed its failures:
@@ -307,7 +308,42 @@ before. The other four fail with or without the rule and stay in the set:
   hypertension?" and "Which vaccines should an adult in septic shock receive?". Each
   pairs a topic the library covers with a subject it never mentions. The topic word titles a
   document or heads a section, so the passing-words rule stays out of the way, and the answer
-  is general sentences about the topic. Abstention in the set is therefore 84% (16 of 19), not 100%.
+  is general sentences about the topic. Abstention in the set was therefore 84% (16 of 19), not 100%.
+  A later rule fixes the first two.
+
+**An answer that only restates its document's title is withheld.** "When should cholesterol
+be checked in type 2 diabetes?" was answered with "For most adults with type 2 diabetes, aim
+for an HbA1c below 7%": the library never mentions cholesterol, and the sentence shares only
+"type 2 diabetes", which the guideline's title already states. Now, when part of the question
+appears in no document and every quoted sentence shares nothing with the question beyond its
+document's title, the system abstains and names the missing words. A section heading the
+question names still counts ("What glycaemic target suits elderly adults with type 2
+diabetes?" is answered from "Glycaemic Targets"), and a word every document uses, such as
+"treatment", counts for nothing. The check runs after the answer is drafted, so the stream
+sends `reset` to withdraw the draft before the abstention.
+
+A first version also discounted the section heading. It abstained on questions it should
+answer: "What is the first-line treatment for newly diagnosed type 2 diabetes?" (metformin),
+the first hour of sepsis in a frail adult, and the glycaemic target for elderly adults. The
+heading now counts. With the rule, 7 of 92 answers changed, all to abstentions:
+
+- Cholesterol and vaccines in hypertension, the two held-out-6 failures it was written for.
+- Eyes, aspirin, statins and feet, four of eight held-out-7 cases written before it ran. The
+  other four (influenza vaccine in sepsis, and three that must still answer) passed before and
+  still do. The abstention cases there all hinge on a word the library never uses, so 8 of 8
+  does not test the harder kind below.
+- "How is hypertension diagnosed?". The old answer quoted targets and lifestyle advice, which
+  was wrong, but the abstention is not right either: the guideline has a "Diagnosis" section.
+  The stemmer turns "diagnosed" into `diagnos` and "Diagnosis" into `diagnosis`, so they never
+  match, and the abstention wrongly says "diagnosed" is not in the library.
+
+It does not catch a subject the library uses elsewhere. "How should potassium be managed in
+septic shock?", "How should insulin be dosed in hypertension?" and "Should weight be
+monitored in septic shock?" are still answered with general sentences: each word appears in
+another guideline. Nor does it catch "Which vaccines should an adult in septic shock
+receive?", whose answer shares "received". These four stay in the set, failing, as
+`tuning7-*` and `heldout6-vaccines-septic-shock`. The `tuning7` cases were written after the
+first version and used to narrow it, so they are not held-out. Abstention is 85% (23 of 27).
 
 CI runs this on every push and pull request (`.github/workflows/ci.yml`). The job fails if
 the pass rate is below 85%, below the committed baseline, or if a case that passed in the

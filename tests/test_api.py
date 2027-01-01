@@ -153,6 +153,14 @@ def test_stream_retracts_the_draft_when_the_model_fails_midway(index: CorpusInde
     assert "Half an ans" not in "".join(s["text"] for s in answer["statements"])
 
 
+def test_stream_retracts_the_draft_when_the_answer_only_restates_the_title(client: TestClient):
+    events = sse_events(client.post(
+        "/query/stream", json={"question": "When should cholesterol be checked in type 2 diabetes?"}))
+    names = [name for name, _ in events]
+    assert "delta" in names and names.index("reset") > names.index("delta")
+    assert dict(events)["answer"]["abstained"] is True
+
+
 def test_model_failure_without_fallback_is_a_502(index: CorpusIndex, make_client):
     failing = MedicalRAG(index, Scripted(error=GenerationError("Claude API error (HTTP 500).")),
                          fallback_to_extractive=False)

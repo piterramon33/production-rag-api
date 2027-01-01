@@ -260,3 +260,16 @@ def test_the_title_discount_does_not_let_weaker_sentences_ride_along(index: Corp
         "What HbA1c target is recommended for most adults with type 2 diabetes?"
     )
     assert "below 7%" in answer.text() and "second drug" not in answer.text()
+
+
+def test_an_answer_that_only_restates_the_title_is_withheld(index: CorpusIndex):
+    # "cholesterol" is nowhere in the library; the sentences found share only "type 2 diabetes".
+    answer = MedicalRAG(index).ask("When should cholesterol be checked in type 2 diabetes?")
+    assert answer.abstained
+    assert "cholesterol" in " ".join(answer.confidence.rationale)
+
+
+def test_a_section_heading_the_question_names_still_counts(index: CorpusIndex):
+    # "elderly" is unknown, but "glycaemic target" names the section that answers it.
+    answer = MedicalRAG(index).ask("What glycaemic target suits elderly adults with type 2 diabetes?")
+    assert not answer.abstained and "below 7%" in answer.text()

@@ -263,6 +263,15 @@ class HybridRetriever:
         unknown = len(known) < len(terms)
         return bool(known) and unknown and not any(self._names_a_topic(t) for t in known)
 
+    def unknown_terms(self, weights: Iterable[str]) -> list[str]:
+        """Question terms that no indexed document uses."""
+        return [term for term in weights if not self._document_frequency.get(term)]
+
+    def in_every_document(self, term: str) -> bool:
+        """Whether every indexed document uses a term, so it tells none of them apart."""
+        documents = len(self.index.documents)
+        return documents >= 2 and self._document_frequency.get(term, 0) >= documents
+
     def _names_a_topic(self, term: str) -> bool:
         """Whether a term heads a section or titles a document, and so says what one is about.
 
